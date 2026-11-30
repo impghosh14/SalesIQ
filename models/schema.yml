@@ -1,0 +1,43 @@
+version: 2
+models:
+  - name: SALESIQ_SILVER_CUSTOMERS
+    columns:
+      - name: CUSTOMER_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_SILVER_ORDERS
+    columns:
+      - name: ORDER_ID
+        tests: [not_null, unique]
+      - name: CUSTOMER_ID
+        tests:
+          - relationships:
+              to: ref('SALESIQ_SILVER_CUSTOMERS')
+              field: CUSTOMER_ID
+  - name: SALESIQ_SILVER_PRODUCTS
+    columns:
+      - name: PRODUCT_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_SILVER_SUPPLIERS
+    columns:
+      - name: SUPPLIER_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_SILVER_SHIPPING
+    columns:
+      - name: SHIPMENT_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_GOLD_DIM_CUSTOMERS
+    columns:
+      - name: CUSTOMER_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_GOLD_DIM_PRODUCTS
+    columns:
+      - name: PRODUCT_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_GOLD_DIM_SUPPLIERS
+    columns:
+      - name: SUPPLIER_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_GOLD_FCT_SALES
+    columns:
+      - name: ORDER_ID
+        tests: [not_null, unique]
