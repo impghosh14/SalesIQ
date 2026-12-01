@@ -1,225 +1,128 @@
-# SalesIQ dbt Project Guide
+# SalesIQ dbt implementation guide
 
-This folder contains the dbt transformation project for SalesIQ. It transforms JSON records already loaded into Snowflake landing tables through three medallion layers: Bronze, Silver and Gold.
-
-## 1. Where dbt fits
+## Numbered medallion folders and model naming
 
 ```text
-Application Server
-   │
-   ├── Source CSV files
-   ▼
-Python uploader
-   │  CSV → NDJSON (.json)
-   ▼
-Amazon S3
-   │  Storage Integration / Stage / Snowpipe or COPY
-   ▼
-Snowflake RAW landing tables
-   │  PAYLOAD VARIANT + SOURCE_FILENAME + LOADED_AT
-   ▼
-dbt BRONZE
-   │  Preserve source payload and ingestion metadata
-   ▼
-dbt SILVER
-   │  Extract fields, cast types, standardize, deduplicate
-   ▼
-dbt GOLD
-   │  Business facts, dimensions and aggregates
-   ▼
-BI / Analytics
+models/01_RAW/
+models/02_BRONZE/
+models/03_SILVER/
+models/04_BUSINESS/
+models/05_GOLD/
 ```
 
-dbt does not upload local files to S3 and does not itself create the AWS-to-Snowflake connection. The Python uploader and Snowflake ingestion process handle those responsibilities. dbt starts from the Snowflake landing tables.
+All model filenames and model identifiers use uppercase names with lowercase `.sql` extensions, for example `SALESIQ_RAW_CUSTOMERS.sql`. SQL identifiers (relations and columns) are uppercase. The model folder sequence is a visual convention; dbt's execution order comes from `ref()` and `source()` dependencies, not lexical folder order.
 
-## 2. Folder structure
-
-```text
-salesiq_dbt/
-│
-├── README.md
-├── dbt_project.yml
-├── packages.yml
-├── profiles.example.yml
-│
-├── models/
-│   ├── sources.yml
-│   │
-│   ├── bronze/
-│   │   ├── customers_bronze.sql
-│   │   ├── orders_bronze.sql
-│   │   ├── products_bronze.sql
-│   │   ├── suppliers_bronze.sql
-│   │   └── shipping_bronze.sql
-│   │
-│   ├── silver/
-│   │   ├── customers_silver.sql
-│   │   ├── orders_silver.sql
-│   │   ├── products_silver.sql
-│   │   ├── suppliers_silver.sql
-│   │   └── shipping_silver.sql
-│   │
-│   └── gold/
-│       ├── dim_customers.sql
-│       ├── dim_products.sql
-│       ├── fct_sales.sql
-│       ├── fct_shipping.sql
-│       └── schema.yml
-│
-├── macros/
-│   └── generate_schema_name.sql
-│
-├── snapshots/
-│   └── customers_snapshot.sql
-│
-└── tests/
-    └── assert_positive_order_amount.sql
-```
-
-## 3. Layer responsibilities
-
-### Bronze – raw-preserving models
-
-Bronze models select the `VARIANT` payload and ingestion metadata from Snowflake landing tables. They should preserve the source information and avoid applying business rules.
-
-Example:
-
-```sql
-select
-    payload,
-    source_filename,
-    loaded_at
-from {{ source('salesiq_raw', 'customers_landing') }}
-```
-
-### Silver – cleaned and standardized models
-
-Silver models extract JSON properties using Snowflake VARIANT path expressions, cast fields to appropriate types, and apply technical rules such as deduplication.
-
-Example:
-
-```sql
-select
-    payload:customer_id::varchar as customer_id,
-    payload:customer_name::varchar as customer_name,
-    payload:email::varchar as email,
-    payload:country::varchar as country,
-    loaded_at,
-    source_filename
-from {{ ref('customers_bronze') }}
-qualify row_number() over (
-    partition by payload:customer_id::varchar
-    order by loaded_at desc
-) = 1
-```
-
-The JSON property names in these examples are assumptions for the sample project. Change them to match the actual source CSV headers.
-
-### Gold – business-ready models
-
-Gold models expose stable structures for reporting and analytics.
-
-| Model | Purpose |
-|---|---|
-| `dim_customers` | Customer dimension |
-| `dim_products` | Product dimension |
-| `fct_sales` | Order/sales fact |
-| `fct_shipping` | Shipment and delivery fact |
-
-These are starter examples. Add supplier dimensions, date dimensions, sales aggregates and other marts as the business requirements become clear.
-
-## 4. Source definitions and dependencies
-
-`sources.yml` declares the Snowflake landing tables as dbt sources. The sample assumes:
-
-- Database: `SALESIQ`
-- Schema: `RAW`
-- Tables: `CUSTOMERS_LANDING`, `ORDERS_LANDING`, `PRODUCTS_LANDING`, `SUPPLIERS_LANDING`, `SHIPPING_LANDING`
-- Common columns: `PAYLOAD`, `SOURCE_FILENAME`, `LOADED_AT`
-
-Update the database, schema, table and column names if your Snowflake objects differ.
-
-Use `source()` to reference landing tables and `ref()` to reference other dbt models. These references let dbt build the dependency graph and execute models in the correct order.
-
-## 5. Materializations and schemas
-
-The sample `dbt_project.yml` configures:
-
-| Layer | Schema | Materialization |
+| Folder | Schema | Function |
 |---|---|---|
-| Bronze | `BRONZE` | View |
-| Silver | `SILVER` | View |
-| Gold | `GOLD` | Table |
+| `01_RAW` | RAW | S3 COPY INTO landing and source views |
+| `02_BRONZE` | BRONZE | Source-preserving payload layer |
+| `03_SILVER` | SILVER | Typed, deduplicated entities |
+| `04_BUSINESS` | BUSINESS | Business views and customer/order enrichment |
+| `05_GOLD` | GOLD | BI-ready dimensions and facts |
 
-The included `generate_schema_name` macro uses the configured custom schema name directly. Review this behavior against your team's dbt environment and naming conventions before deploying to production.
+## Entity ingestion objects
 
-## 6. Data quality
+Each of CUSTOMERS, ORDERS, PRODUCTS, SUPPLIERS and SHIPPING has its own `SALESIQ_<ENTITY>_JSON_FORMAT`, `SALESIQ_<ENTITY>_EXT_STAGE`, `SALESIQ_RAW_<ENTITY>_LANDING`, and COPY INTO operation. Objects are created in the active target database's RAW schema by the model pre-hook. Landing schema is `PAYLOAD VARIANT, SOURCE_FILENAME VARCHAR, LOADED_AT TIMESTAMP_NTZ`.
 
-The starter Gold `schema.yml` demonstrates `not_null`, `unique` and `relationships` tests. The singular SQL test `assert_positive_order_amount.sql` returns rows where the order amount is negative; a passing test returns zero rows.
+The external stage points to `s3://<bucket>/<optional-root-prefix>/` and uses `SALESIQ_S3_INT`. Because the generated stage URL is the bucket root, the integration allow-list must include that root URL; the attached AWS IAM policy restricts actual listing/reads to `direct_data/` and `history_data/`. Its regex selects only `direct_data/<entity>/YYYY/MM/DD/*.json` and `history_data/<entity>/YYYY/MM/DD/*.json`. Entity folder names are lowercase because that is what the unchanged uploader writes. The JSON file format reads NDJSON records as individual VARIANT rows. SQL column aliases and relation identifiers are uppercase; JSON object keys in `PAYLOAD` retain their original lowercase spelling because semi-structured JSON key access is case-sensitive.
 
-Recommended additional tests:
+The macro uses `FORCE=FALSE` to honor Snowflake load history. A new uploaded key is loaded once. Controlled reprocessing requires an explicit backfill procedure and duplicate review. The stages are external; an internal stage is not needed for direct S3 ingestion.
 
-- Unique and not-null business keys
-- Valid order statuses and shipping statuses
-- Accepted values for country/category fields where governed
-- Relationships between orders and customers
-- Source freshness and load-latency monitoring
-- Reconciliation of source row counts to loaded row counts
+See `docs/s3_ingestion_reference.md` for concrete per-entity object names and a complete COPY statement.
 
-## 7. Snapshots and history
+## Environment isolation
 
-The sample `customers_snapshot.sql` uses a check strategy to track changes to selected customer attributes. Snapshots are useful when you need to retain previous versions of a record (often described as Type 2 history).
+| Target | Database | dbt Cloud job |
+|---|---|---|
+| dev | `SALESIQ_DEV_DB` | `SALESIQ_DEV_JOB` |
+| test | `SALESIQ_TEST_DB` | `SALESIQ_TEST_JOB` |
+| prod | `SALESIQ_PROD_DB` | `SALESIQ_PROD_JOB` |
 
-A snapshot is different from the S3 `history_data` prefix:
-- S3 history stores historical input files or backfills.
-- dbt snapshots store row-level changes over time in Snowflake.
+Each environment has its own dbt Cloud deployment environment, service user/role, and job. Configure `SALESIQ_S3_BUCKET`, `SALESIQ_STORAGE_INTEGRATION=SALESIQ_S3_INT`, and optional `SALESIQ_S3_ROOT_PREFIX` for each environment. Keep credentials in dbt Cloud environment variables.
 
-Configure snapshot scheduling and retention according to the business requirement.
-
-## 8. Configure dbt Cloud
-
-1. Push this repository to GitHub, GitLab or Azure DevOps.
-2. Create a dbt Cloud project and connect the repository.
-3. Configure the Snowflake account identifier, user/authentication, role, warehouse, database and development schema in the dbt Cloud environment.
-4. Ensure the configured role can read the RAW landing tables and create objects in the Bronze, Silver, Gold and snapshot schemas.
-5. Set the project directory to `salesiq_dbt` if the repository contains multiple projects or the root is not the dbt project.
-6. Test with a development target before configuring production deployment.
-
-The `profiles.example.yml` is only an example for local dbt Core. Do not commit real passwords or credentials. dbt Cloud manages connection credentials through its environment settings.
-
-## 9. Useful dbt commands
-
-Run these from the `salesiq_dbt` directory in a local dbt Core environment:
-
-```bash
-dbt debug
-dbt parse
-dbt compile
-dbt run
-dbt test
-dbt build
-dbt snapshot
-dbt docs generate
-```
-
-For a dbt Cloud job, a typical command sequence is:
+## Build and run
 
 ```bash
 dbt deps
+dbt parse
+dbt build --target dev
+dbt build --target test
 dbt build --target prod
 ```
 
-Run `dbt snapshot` as a separately scheduled step if snapshot execution is not included in the chosen job command.
+Create one dbt Cloud job for each target and use the same command with its target. Set branches independently (e.g. develop/test/main), protect PROD, and promote only after DEV/TEST validation.
 
-## 10. Important assumptions to validate
+## DAG execution
 
-Before running the starter models, confirm:
+Each dedicated `SALESIQ_RAW_<ENTITY>_LANDING` model calls its entity ingestion macro and selects its physical `SALESIQ_RAW_<ENTITY>_LANDING_TABLE` source. The corresponding `SALESIQ_RAW_<ENTITY>` view references that landing model. BRONZE references RAW; SILVER references BRONZE; BUSINESS references SILVER (and the order-enriched model joins orders to customers); GOLD references BUSINESS or SILVER. This ensures the intended layer dependencies. Independent entity models may execute in parallel. Use `dbt ls --output name` and the dbt Cloud run graph to inspect execution order.
 
-1. The Snowflake landing tables exist and contain one JSON object per row in `PAYLOAD`.
-2. The JSON keys match the property names used in the Silver SQL.
-3. `LOADED_AT` is populated consistently and is suitable for selecting the latest record.
-4. The business keys used for deduplication are truly unique identifiers.
-5. Date, amount and status fields follow the expected source formats.
-6. Your dbt Cloud role has the required privileges.
+## Snowflake storage integration and IAM
 
-This is a learning/portfolio starter, not a production-ready ingestion framework. Add incremental processing, robust audit logging, late-arriving-data handling, schema evolution, alerting and deployment controls as the project matures.
+Run `docs/snowflake_setup.sql` with the required administrative roles, replacing `<AWS_ACCOUNT_ID>`, `<SALESIQ_SNOWFLAKE_ROLE>`, and `<SALESIQ_BUCKET>`. Then run `DESC INTEGRATION SALESIQ_S3_INT`. Use the returned `STORAGE_AWS_IAM_USER_ARN` and `STORAGE_AWS_EXTERNAL_ID` in the AWS IAM trust relationship. Attach the S3 ListBucket/GetObject policy from `docs/aws_iam_setup.md`. The Python uploader's AWS identity is separate and needs PutObject.
+
+The dbt roles need USAGE on the warehouse, database, schemas and integration, plus create privileges in the target schemas. The bootstrap SQL contains per-environment role grants; review them against your organization's security model before execution.
+
+## Source contract and current business logic
+
+The existing example field mappings are:
+
+- CUSTOMERS: `customer_id`, `customer_name`, `email`, `city`, `country`
+- ORDERS: `order_id`, `customer_id`, `order_date`, `order_amount`, `order_status`
+- PRODUCTS: `product_id`, `product_name`, `category`, `unit_price`
+- SUPPLIERS: `supplier_id`, `supplier_name`, `country`
+- SHIPPING: `shipment_id`, `order_id`, `carrier`, `ship_date`, `delivery_date`, `shipping_status`
+
+The order enrichment joins orders to customers on CUSTOMER_ID. The provided source contract does not define PRODUCT_ID on orders or a product-to-supplier key; no unsupported product sales attribution or supplier join is fabricated.
+
+## Validation checklist
+
+1. Upload at least one NDJSON `.json` object for each entity under the expected date-partitioned S3 prefix.
+2. Verify the storage integration and AWS trust/policy.
+3. Run `dbt debug --target dev`, `dbt parse`, then `dbt build --target dev`.
+4. Inspect entity landing tables and `COPY_HISTORY`; confirm loaded filenames and row counts.
+5. Run dbt tests and inspect the DAG/run graph.
+6. Promote the same code to TEST and then PROD after approvals.
+
+A successful live run cannot be guaranteed from this archive alone because it contains no account credentials, IAM role, bucket permissions, or dbt Cloud configuration.
+
+
+## Dedicated landing/COPY models
+
+Every `COPY INTO` operation is owned by its own dbt model in `models/01_RAW/`:
+`SALESIQ_RAW_CUSTOMERS_LANDING`, `SALESIQ_RAW_ORDERS_LANDING`,
+`SALESIQ_RAW_PRODUCTS_LANDING`, `SALESIQ_RAW_SUPPLIERS_LANDING`, and
+`SALESIQ_RAW_SHIPPING_LANDING`. The models create/populate separate physical
+`*_LANDING_TABLE` tables and expose those tables as dbt views. The ordinary
+`SALESIQ_RAW_<ENTITY>` views reference their matching landing models.
+
+The macro uses defaults for the non-secret bucket and integration variables to
+allow `dbt parse` to work without those variables being injected into a local
+shell. Override these values in dbt Cloud or the runtime environment for each
+environment. Snowflake credentials and AWS credentials must still be supplied
+through secure environment/connection configuration.
+
+```bash
+dbt build --select SALESIQ_RAW_CUSTOMERS_LANDING+ --target dev
+dbt build --select +SALESIQ_GOLD_FCT_SALES --target dev
+dbt build --target dev
+```
+
+
+### Local PowerShell environment
+
+dbt Core does not automatically read the project's `.env` file. The bucket and
+integration have safe, non-secret defaults in the ingestion macro, which fixes
+the reported parse error when these values are not injected. If overriding them
+locally, set them in the same PowerShell session before running dbt:
+
+```powershell
+$env:SALESIQ_S3_BUCKET = "s3-salesiq-snowflake-project-2026"
+$env:SALESIQ_STORAGE_INTEGRATION = "SALESIQ_S3_INT"
+$env:SALESIQ_S3_ROOT_PREFIX = ""
+dbt parse
+dbt build --target dev
+```
+
+Snowflake connection variables referenced by `profiles.yml` (account, user,
+password, warehouse and role) must also be configured in the shell or your
+secure credential manager. Do not commit actual credentials.
