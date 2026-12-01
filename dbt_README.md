@@ -54,7 +54,7 @@ Create one dbt Cloud job for each target and use the same command with its targe
 
 ## DAG execution
 
-Each RAW model calls its entity ingestion macro and selects its landing table. BRONZE references RAW; SILVER references BRONZE; BUSINESS references SILVER (and the order-enriched model joins orders to customers); GOLD references BUSINESS or SILVER. This ensures the intended layer dependencies. Independent entity models may execute in parallel. Use `dbt ls --output name` and the dbt Cloud run graph to inspect execution order.
+Each dedicated `SALESIQ_RAW_<ENTITY>_LANDING` model calls its entity ingestion macro and selects its physical `SALESIQ_RAW_<ENTITY>_LANDING_TABLE` source. The corresponding `SALESIQ_RAW_<ENTITY>` view references that landing model. BRONZE references RAW; SILVER references BRONZE; BUSINESS references SILVER (and the order-enriched model joins orders to customers); GOLD references BUSINESS or SILVER. This ensures the intended layer dependencies. Independent entity models may execute in parallel. Use `dbt ls --output name` and the dbt Cloud run graph to inspect execution order.
 
 ## Snowflake storage integration and IAM
 
@@ -84,3 +84,45 @@ The order enrichment joins orders to customers on CUSTOMER_ID. The provided sour
 6. Promote the same code to TEST and then PROD after approvals.
 
 A successful live run cannot be guaranteed from this archive alone because it contains no account credentials, IAM role, bucket permissions, or dbt Cloud configuration.
+
+
+## Dedicated landing/COPY models
+
+Every `COPY INTO` operation is owned by its own dbt model in `models/01_RAW/`:
+`SALESIQ_RAW_CUSTOMERS_LANDING`, `SALESIQ_RAW_ORDERS_LANDING`,
+`SALESIQ_RAW_PRODUCTS_LANDING`, `SALESIQ_RAW_SUPPLIERS_LANDING`, and
+`SALESIQ_RAW_SHIPPING_LANDING`. The models create/populate separate physical
+`*_LANDING_TABLE` tables and expose those tables as dbt views. The ordinary
+`SALESIQ_RAW_<ENTITY>` views reference their matching landing models.
+
+The macro uses defaults for the non-secret bucket and integration variables to
+allow `dbt parse` to work without those variables being injected into a local
+shell. Override these values in dbt Cloud or the runtime environment for each
+environment. Snowflake credentials and AWS credentials must still be supplied
+through secure environment/connection configuration.
+
+```bash
+dbt build --select SALESIQ_RAW_CUSTOMERS_LANDING+ --target dev
+dbt build --select +SALESIQ_GOLD_FCT_SALES --target dev
+dbt build --target dev
+```
+
+
+### Local PowerShell environment
+
+dbt Core does not automatically read the project's `.env` file. The bucket and
+integration have safe, non-secret defaults in the ingestion macro, which fixes
+the reported parse error when these values are not injected. If overriding them
+locally, set them in the same PowerShell session before running dbt:
+
+```powershell
+$env:SALESIQ_S3_BUCKET = "s3-salesiq-snowflake-project-2026"
+$env:SALESIQ_STORAGE_INTEGRATION = "SALESIQ_S3_INT"
+$env:SALESIQ_S3_ROOT_PREFIX = ""
+dbt parse
+dbt build --target dev
+```
+
+Snowflake connection variables referenced by `profiles.yml` (account, user,
+password, warehouse and role) must also be configured in the shell or your
+secure credential manager. Do not commit actual credentials.

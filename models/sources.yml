@@ -2,12 +2,12 @@ version: 2
 
 sources:
   - name: SALESIQ_RAW
-    description: Entity-specific Snowflake landing tables populated from S3 by COPY INTO.
+    description: Physical Snowflake landing tables populated from S3 by entity-specific COPY INTO hooks.
     database: "{{ target.database }}"
     schema: RAW
     tables:
-      - name: SALESIQ_RAW_CUSTOMERS_LANDING
-      - name: SALESIQ_RAW_ORDERS_LANDING
-      - name: SALESIQ_RAW_PRODUCTS_LANDING
-      - name: SALESIQ_RAW_SUPPLIERS_LANDING
-      - name: SALESIQ_RAW_SHIPPING_LANDING
+      - name: SALESIQ_RAW_CUSTOMERS_LANDING_TABLE
+      - name: SALESIQ_RAW_ORDERS_LANDING_TABLE
+      - name: SALESIQ_RAW_PRODUCTS_LANDING_TABLE
+      - name: SALESIQ_RAW_SUPPLIERS_LANDING_TABLE
+      - name: SALESIQ_RAW_SHIPPING_LANDING_TABLE

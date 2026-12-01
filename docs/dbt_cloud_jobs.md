@@ -29,3 +29,16 @@ dbt build --select tag:gold --target prod
 ```
 
 Folder prefixes make the project easy to browse. Actual execution order is determined by `ref()`/`source()` dependencies in the dbt DAG; independent entities may run concurrently according to job threads. Use dbt Cloud run results / compiled manifest to inspect the exact execution graph.
+
+
+### S3 ingestion environment variables
+
+Configure these non-secret values in each dbt Cloud deployment environment:
+- `SALESIQ_S3_BUCKET=s3-salesiq-snowflake-project-2026`
+- `SALESIQ_STORAGE_INTEGRATION=SALESIQ_S3_INT`
+- `SALESIQ_S3_ROOT_PREFIX=` (leave empty when the keys begin directly with `direct_data/` and `history_data/`)
+
+The project macro also supplies defaults for the bucket and integration so parsing
+can proceed if the variables are absent. Environment-specific values should still
+be explicitly configured in DEV, TEST and PROD. Never put Snowflake passwords or
+AWS access keys in committed project files.

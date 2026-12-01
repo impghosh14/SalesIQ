@@ -1,11 +1,11 @@
 {{ config(
     materialized='view',
-    pre_hook="{{ salesiq_ingest_from_s3('shipping') }}",
-    tags=['raw','ingestion','shipping']
+    tags=['raw','shipping']
 ) }}
 
+-- Curated RAW entry point; the dedicated LANDING model owns the S3 COPY INTO operation.
 SELECT
     PAYLOAD,
     SOURCE_FILENAME,
     LOADED_AT
-FROM {{ source('SALESIQ_RAW', 'SALESIQ_RAW_SHIPPING_LANDING') }}
+FROM {{ ref('SALESIQ_RAW_SHIPPING_LANDING') }}
