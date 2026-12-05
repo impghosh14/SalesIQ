@@ -6,10 +6,10 @@ salesiq:
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
       user: "{{ env_var('SNOWFLAKE_USER') }}"
       password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
-      role: "{{ env_var('SNOWFLAKE_ROLE', 'SALESIQ_DEV_DBT_ROLE') }}"
-      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE_DEV', 'SALESIQ_DEV_DEVELOPER') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE_DEV') }}"
       database: SALESIQ_DEV_DB
-      schema: DBT_DEV
+      schema: "{{ env_var('DBT_USER_SCHEMA') }}"
       threads: 4
       client_session_keep_alive: false
     test:
@@ -17,10 +17,10 @@ salesiq:
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
       user: "{{ env_var('SNOWFLAKE_USER') }}"
       password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
-      role: "{{ env_var('SNOWFLAKE_ROLE', 'SALESIQ_TEST_DBT_ROLE') }}"
-      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE_TEST', 'SALESIQ_TEST_DBT_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE_TEST') }}"
       database: SALESIQ_TEST_DB
-      schema: DBT_TEST
+      schema: "{{ env_var('DBT_USER_SCHEMA') }}"
       threads: 4
       client_session_keep_alive: false
     prod:
@@ -28,9 +28,9 @@ salesiq:
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
       user: "{{ env_var('SNOWFLAKE_USER') }}"
       password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
-      role: "{{ env_var('SNOWFLAKE_ROLE', 'SALESIQ_PROD_DBT_ROLE') }}"
-      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE_PROD', 'SALESIQ_PROD_DBT_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE_PROD') }}"
       database: SALESIQ_PROD_DB
-      schema: DBT_PROD
+      schema: "{{ env_var('DBT_USER_SCHEMA') }}"
       threads: 4
       client_session_keep_alive: false

@@ -1,5 +1,5 @@
 name: salesiq
-version: '2.0.0'
+version: '3.2.0'
 config-version: 2
 profile: salesiq
 
@@ -16,24 +16,21 @@ models:
   salesiq:
     01_RAW:
       +schema: RAW
-      +materialized: view
-      +tags: [raw]
+      +materialized: salesiq_raw_copy
+      +tags: [raw, ingestion, salesiq]
     02_BRONZE:
       +schema: BRONZE
-      +materialized: view
-      +tags: [bronze]
+      +materialized: table
+      +tags: [bronze, salesiq]
     03_SILVER:
       +schema: SILVER
-      +materialized: view
-      +tags: [silver]
-    04_BUSINESS:
-      +schema: BUSINESS
-      +materialized: view
-      +tags: [business]
-    05_GOLD:
-      +schema: GOLD
       +materialized: table
-      +tags: [gold]
+      +tags: [silver, salesiq]
+    04_GOLD:
+      +schema: GOLD
+      +materialized: view
+      +tags: [gold, salesiq]
 
-vars:
-  salesiq_s3_root_prefix: ""
+snapshots:
+  salesiq:
+    +tags: [bronze, snapshot, salesiq]

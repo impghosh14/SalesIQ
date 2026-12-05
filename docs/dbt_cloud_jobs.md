@@ -1,44 +1,59 @@
-# dbt Cloud environments and jobs
+# SalesIQ dbt Cloud jobs and orchestration
 
-Create three dbt Cloud deployment environments, each connected to the same project/repository but isolated by target database and service role:
+## Dependency graph
 
-| Environment | Target | Database | Role | Suggested branch |
-|---|---|---|---|---|
-| DEV | `dev` | `SALESIQ_DEV_DB` | `SALESIQ_DEV_DBT_ROLE` | `develop` |
-| TEST | `test` | `SALESIQ_TEST_DB` | `SALESIQ_TEST_DBT_ROLE` | `test` |
-| PROD | `prod` | `SALESIQ_PROD_DB` | `SALESIQ_PROD_DBT_ROLE` | `main` |
+```text
+RAW entity models
+  └── BRONZE base entity models
+       ├── BRONZE/DIM models
+       ├── BRONZE/FACT models
+       └── BRONZE/SNAPSHOT SCD Type 2 snapshots (separate dbt snapshot command)
 
-For each environment configure Snowflake account, user, password/SSO, role and warehouse. Configure these project/job environment variables: `SALESIQ_S3_BUCKET`, `SALESIQ_STORAGE_INTEGRATION=SALESIQ_S3_INT`, and optional `SALESIQ_S3_ROOT_PREFIX` (blank when the two data roots are at the bucket root). Keep credentials in dbt Cloud, never commit them.
+BRONZE facts + customer dimension
+  └── SILVER tables
+       ├── SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH
+       └── SALESIQ_SILVER_COMPLETED_SALES
+            └── GOLD views
+                 ├── SALESIQ_GOLD_ACTIVE_ORDERS_CURRENT_MONTH
+                 └── SALESIQ_GOLD_COMPLETED_SALES
+```
 
-Create one job per environment and select the corresponding deployment environment and Git branch. Commands:
+Snapshots are not part of `dbt build` in standard dbt Core behavior. Run the snapshot command only after a successful build. The snapshots capture changes observed between runs; they do not reconstruct multiple historical versions already stored inside a history file. A full historical backfill requires source effective-date/change-event columns to be identified and mapped.
+
+## Developer workflow
+
+Set `DBT_SCHEMA_MODE=developer` in the development environment. dbt uses the active developer credential's `target.schema`; no personal schema is hardcoded. Run:
 
 ```bash
 dbt deps
-dbt build --target dev
+dbt debug
+dbt parse
+dbt build
+dbt snapshot
 ```
 
-Use `--target test` and `--target prod` in the respective jobs. Start with DEV, validate row counts and tests, promote to TEST, then PROD. Protect the production branch and require review. Schedule TEST/PROD only after validating the first complete build.
+## Deployment environments and scheduled jobs
 
-Useful selectors:
+Create separate dbt Cloud deployment environments for DEV, TEST and PROD. Configure each environment's Snowflake connection to the matching database, role and warehouse, and set `DBT_SCHEMA_MODE=layer`.
+
+| Job | Database | Schema routing | Commands (in order) |
+|---|---|---|---|
+| SalesIQ DEV | `SALESIQ_DEV_DB` | RAW / BRONZE / SILVER / GOLD | `dbt build` then `dbt snapshot` |
+| SalesIQ TEST | `SALESIQ_TEST_DB` | RAW / BRONZE / SILVER / GOLD | `dbt build` then `dbt snapshot` |
+| SalesIQ PROD | `SALESIQ_PROD_DB` | RAW / BRONZE / SILVER / GOLD | `dbt build` then `dbt snapshot` |
+
+In each dbt Cloud job, add two sequential commands/steps: first `dbt build`; second `dbt snapshot`. Do not configure the snapshot command to run when the build step fails. `dbt build` now includes the SILVER business tables and GOLD reporting views. Schedule DEV first, validate the output, then promote the same commit to TEST and PROD under your release process.
+
+## Grants
+
+The executing Snowflake role requires database usage and permission to create/use the layer schemas. It needs USAGE on the existing storage integration, RAW schema, external stage and JSON file format; CREATE TABLE in RAW/BRONZE/SILVER; CREATE VIEW in GOLD; and the privileges needed for dbt to replace/update its own models and snapshots. Grant equivalent environment-specific permissions to DEV, TEST and PROD deployment roles. The current S3 integration, IAM role, stage and file format are reused; do not recreate them.
+
+## Useful selectors
 
 ```bash
-dbt build --select tag:raw --target dev
-dbt build --select tag:bronze+ --target dev
-dbt build --select SALESIQ_SILVER_ORDERS+ --target test
-dbt build --select tag:gold --target prod
+dbt build --select +SALESIQ_RAW_CUSTOMERS+
+dbt build --select +SALESIQ_RAW_SHIPPING+
+dbt build --select +SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH+
+dbt build --select +SALESIQ_GOLD_COMPLETED_SALES
+dbt snapshot
 ```
-
-Folder prefixes make the project easy to browse. Actual execution order is determined by `ref()`/`source()` dependencies in the dbt DAG; independent entities may run concurrently according to job threads. Use dbt Cloud run results / compiled manifest to inspect the exact execution graph.
-
-
-### S3 ingestion environment variables
-
-Configure these non-secret values in each dbt Cloud deployment environment:
-- `SALESIQ_S3_BUCKET=s3-salesiq-snowflake-project-2026`
-- `SALESIQ_STORAGE_INTEGRATION=SALESIQ_S3_INT`
-- `SALESIQ_S3_ROOT_PREFIX=` (leave empty when the keys begin directly with `direct_data/` and `history_data/`)
-
-The project macro also supplies defaults for the bucket and integration so parsing
-can proceed if the variables are absent. Environment-specific values should still
-be explicitly configured in DEV, TEST and PROD. Never put Snowflake passwords or
-AWS access keys in committed project files.

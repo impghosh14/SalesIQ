@@ -1,5 +1,0 @@
-{{ config(materialized='table', tags=['gold','fact']) }}
-SELECT
-    ORDER_ID, CUSTOMER_ID, CUSTOMER_NAME, CUSTOMER_COUNTRY,
-    ORDER_DATE, ORDER_AMOUNT, ORDER_STATUS
-FROM {{ ref('SALESIQ_BUSINESS_ORDER_ENRICHED') }}

@@ -1,128 +1,69 @@
 # SalesIQ dbt implementation guide
 
-## Numbered medallion folders and model naming
+## Project layout
 
 ```text
-models/01_RAW/
-models/02_BRONZE/
-models/03_SILVER/
-models/04_BUSINESS/
-models/05_GOLD/
+models/01_RAW/                    # unchanged RAW COPY INTO models
+models/02_BRONZE/                 # flattened entity/source models
+models/02_BRONZE/DIM/             # SALESIQ_DIM_CUSTOMERS / PRODUCTS / SUPPLIERS
+models/02_BRONZE/FACT/            # SALESIQ_FACT_SALES / SHIPPING
+models/03_SILVER/                 # business logic tables
+models/04_GOLD/                   # Tableau-facing views
+snapshots/02_BRONZE/SNAPSHOT/     # SALESIQ_HIST_* SCD Type 2 snapshot SQL
 ```
 
-All model filenames and model identifiers use uppercase names with lowercase `.sql` extensions, for example `SALESIQ_RAW_CUSTOMERS.sql`. SQL identifiers (relations and columns) are uppercase. The model folder sequence is a visual convention; dbt's execution order comes from `ref()` and `source()` dependencies, not lexical folder order.
+## Layer responsibilities
 
-| Folder | Schema | Function |
-|---|---|---|
-| `01_RAW` | RAW | S3 COPY INTO landing and source views |
-| `02_BRONZE` | BRONZE | Source-preserving payload layer |
-| `03_SILVER` | SILVER | Typed, deduplicated entities |
-| `04_BUSINESS` | BUSINESS | Business views and customer/order enrichment |
-| `05_GOLD` | GOLD | BI-ready dimensions and facts |
+The five `SALESIQ_BRONZE_<ENTITY>` models are the first structured layer after RAW. They flatten top-level JSON objects/arrays, expose supported source attributes as typed columns, preserve the complete source object in `PAYLOAD`, and retain `SOURCE_FILENAME` and `LOADED_AT`.
 
-## Entity ingestion objects
+Curated dimensions and facts live in BRONZE subfolders. Model names intentionally omit the word `BRONZE`: `SALESIQ_DIM_*` and `SALESIQ_FACT_*`. Cross-entity business joins and reporting-specific filters belong in SILVER.
 
-Each of CUSTOMERS, ORDERS, PRODUCTS, SUPPLIERS and SHIPPING has its own `SALESIQ_<ENTITY>_JSON_FORMAT`, `SALESIQ_<ENTITY>_EXT_STAGE`, `SALESIQ_RAW_<ENTITY>_LANDING`, and COPY INTO operation. Objects are created in the active target database's RAW schema by the model pre-hook. Landing schema is `PAYLOAD VARIANT, SOURCE_FILENAME VARCHAR, LOADED_AT TIMESTAMP_NTZ`.
+## SILVER business models
 
-The external stage points to `s3://<bucket>/<optional-root-prefix>/` and uses `SALESIQ_S3_INT`. Because the generated stage URL is the bucket root, the integration allow-list must include that root URL; the attached AWS IAM policy restricts actual listing/reads to `direct_data/` and `history_data/`. Its regex selects only `direct_data/<entity>/YYYY/MM/DD/*.json` and `history_data/<entity>/YYYY/MM/DD/*.json`. Entity folder names are lowercase because that is what the unchanged uploader writes. The JSON file format reads NDJSON records as individual VARIANT rows. SQL column aliases and relation identifiers are uppercase; JSON object keys in `PAYLOAD` retain their original lowercase spelling because semi-structured JSON key access is case-sensitive.
+- `SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH` is a table. It returns the latest record per order, joins the customer dimension for `CUSTOMER_NAME`, filters `ORDER_DATE` to the current calendar month, and treats `ACTIVE`, `OPEN`, `PENDING`, `PROCESSING`, and `CONFIRMED` as active statuses (case-insensitive, whitespace-trimmed).
+- `SALESIQ_SILVER_COMPLETED_SALES` is a table. It returns the latest record per order with `ORDER_STATUS = 'COMPLETED'` (case-insensitive, whitespace-trimmed), enriched with customer name. It includes completed orders across all dates.
 
-The macro uses `FORCE=FALSE` to honor Snowflake load history. A new uploaded key is loaded once. Controlled reprocessing requires an explicit backfill procedure and duplicate review. The stages are external; an internal stage is not needed for direct S3 ingestion.
+The status lists are explicit example business rules, not inferred source-system metadata. Confirm the official status dictionary with the business before production sign-off. If the business wants completed sales limited to the current month, add the same date range predicate used by the active-orders model.
 
-See `docs/s3_ingestion_reference.md` for concrete per-entity object names and a complete COPY statement.
+## GOLD reporting views
 
-## Environment isolation
+- `SALESIQ_GOLD_ACTIVE_ORDERS_CURRENT_MONTH` is a view selecting from `SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH`.
+- `SALESIQ_GOLD_COMPLETED_SALES` is a view selecting from `SALESIQ_SILVER_COMPLETED_SALES`.
 
-| Target | Database | dbt Cloud job |
-|---|---|---|
-| dev | `SALESIQ_DEV_DB` | `SALESIQ_DEV_JOB` |
-| test | `SALESIQ_TEST_DB` | `SALESIQ_TEST_JOB` |
-| prod | `SALESIQ_PROD_DB` | `SALESIQ_PROD_JOB` |
+Use the GOLD views as the Tableau-facing objects. SILVER remains table materialized; GOLD remains view materialized through `dbt_project.yml` and explicit model configs.
 
-Each environment has its own dbt Cloud deployment environment, service user/role, and job. Configure `SALESIQ_S3_BUCKET`, `SALESIQ_STORAGE_INTEGRATION=SALESIQ_S3_INT`, and optional `SALESIQ_S3_ROOT_PREFIX` for each environment. Keep credentials in dbt Cloud environment variables.
+## BRONZE SCD Type 2 snapshots
 
-## Build and run
+Snapshot schema routing is controlled by `macros/salesiq_snapshot_schema.sql` (not by the model schema macro):
+- `DBT_SCHEMA_MODE=developer`: snapshots are created in `target.schema` (for example, `DBT_PGHOSH`).
+- `DBT_SCHEMA_MODE=layer`: snapshots are created in `BRONZE`.
+
+The snapshot files must keep `target_schema=salesiq_snapshot_schema()`; do not hard-code `BRONZE` in individual snapshot configs.
+
+The five `SALESIQ_HIST_*` files are dbt snapshots physically stored under `snapshots/02_BRONZE/SNAPSHOT/`. This is the correct dbt structure: snapshot resources must be located under a configured `snapshot-paths` directory. The folder name `SNAPSHOT` is simply the organisational subfolder; each snapshot calls `salesiq_snapshot_schema()`: developer mode routes to the dbt Cloud default schema (`target.schema`), while layer mode routes to BRONZE. Do not move snapshot SQL files into `models/02_BRONZE/`, because dbt would then parse them as models rather than snapshots.
+
+Snapshots use each entity's business key and check tracked attributes for changes. dbt maintains `DBT_VALID_FROM`, `DBT_VALID_TO`, and `DBT_SCD_ID`. Run `dbt snapshot` after successful model builds. Snapshots capture changes observed between runs; they do not reconstruct multiple older versions already bundled in historical files without effective-date/change-event fields and a dedicated historical backfill.
+
+## Date parsing
+
+The `salesiq_json_date` macro tries Snowflake automatic date parsing, NTZ/TZ timestamp parsing, explicit ISO and common day/month formats, compact `YYYYMMDD`, and numeric epoch seconds/milliseconds. It cannot infer unknown JSON keys or nested structures. If shipping dates remain NULL, inspect actual payloads and map the exact source key/path rather than guessing.
+
+## Developer and deployment schema routing
+
+- `DBT_SCHEMA_MODE=developer`: models and snapshots use the active developer target schema.
+- `DBT_SCHEMA_MODE=layer`: RAW models route to RAW, BRONZE models and snapshots to BRONZE, SILVER models to SILVER, and GOLD models to GOLD.
+
+The selected dbt Cloud environment chooses the database: DEV=`SALESIQ_DEV_DB`, TEST=`SALESIQ_TEST_DB`, PROD=`SALESIQ_PROD_DB`. No developer schema is hardcoded.
+
+## Commands
 
 ```bash
 dbt deps
+dbt debug
 dbt parse
-dbt build --target dev
-dbt build --target test
-dbt build --target prod
+dbt ls --resource-type model
+dbt build
+dbt snapshot
 ```
 
-Create one dbt Cloud job for each target and use the same command with its target. Set branches independently (e.g. develop/test/main), protect PROD, and promote only after DEV/TEST validation.
-
-## DAG execution
-
-Each dedicated `SALESIQ_RAW_<ENTITY>_LANDING` model calls its entity ingestion macro and selects its physical `SALESIQ_RAW_<ENTITY>_LANDING_TABLE` source. The corresponding `SALESIQ_RAW_<ENTITY>` view references that landing model. BRONZE references RAW; SILVER references BRONZE; BUSINESS references SILVER (and the order-enriched model joins orders to customers); GOLD references BUSINESS or SILVER. This ensures the intended layer dependencies. Independent entity models may execute in parallel. Use `dbt ls --output name` and the dbt Cloud run graph to inspect execution order.
-
-## Snowflake storage integration and IAM
-
-Run `docs/snowflake_setup.sql` with the required administrative roles, replacing `<AWS_ACCOUNT_ID>`, `<SALESIQ_SNOWFLAKE_ROLE>`, and `<SALESIQ_BUCKET>`. Then run `DESC INTEGRATION SALESIQ_S3_INT`. Use the returned `STORAGE_AWS_IAM_USER_ARN` and `STORAGE_AWS_EXTERNAL_ID` in the AWS IAM trust relationship. Attach the S3 ListBucket/GetObject policy from `docs/aws_iam_setup.md`. The Python uploader's AWS identity is separate and needs PutObject.
-
-The dbt roles need USAGE on the warehouse, database, schemas and integration, plus create privileges in the target schemas. The bootstrap SQL contains per-environment role grants; review them against your organization's security model before execution.
-
-## Source contract and current business logic
-
-The existing example field mappings are:
-
-- CUSTOMERS: `customer_id`, `customer_name`, `email`, `city`, `country`
-- ORDERS: `order_id`, `customer_id`, `order_date`, `order_amount`, `order_status`
-- PRODUCTS: `product_id`, `product_name`, `category`, `unit_price`
-- SUPPLIERS: `supplier_id`, `supplier_name`, `country`
-- SHIPPING: `shipment_id`, `order_id`, `carrier`, `ship_date`, `delivery_date`, `shipping_status`
-
-The order enrichment joins orders to customers on CUSTOMER_ID. The provided source contract does not define PRODUCT_ID on orders or a product-to-supplier key; no unsupported product sales attribution or supplier join is fabricated.
-
-## Validation checklist
-
-1. Upload at least one NDJSON `.json` object for each entity under the expected date-partitioned S3 prefix.
-2. Verify the storage integration and AWS trust/policy.
-3. Run `dbt debug --target dev`, `dbt parse`, then `dbt build --target dev`.
-4. Inspect entity landing tables and `COPY_HISTORY`; confirm loaded filenames and row counts.
-5. Run dbt tests and inspect the DAG/run graph.
-6. Promote the same code to TEST and then PROD after approvals.
-
-A successful live run cannot be guaranteed from this archive alone because it contains no account credentials, IAM role, bucket permissions, or dbt Cloud configuration.
-
-
-## Dedicated landing/COPY models
-
-Every `COPY INTO` operation is owned by its own dbt model in `models/01_RAW/`:
-`SALESIQ_RAW_CUSTOMERS_LANDING`, `SALESIQ_RAW_ORDERS_LANDING`,
-`SALESIQ_RAW_PRODUCTS_LANDING`, `SALESIQ_RAW_SUPPLIERS_LANDING`, and
-`SALESIQ_RAW_SHIPPING_LANDING`. The models create/populate separate physical
-`*_LANDING_TABLE` tables and expose those tables as dbt views. The ordinary
-`SALESIQ_RAW_<ENTITY>` views reference their matching landing models.
-
-The macro uses defaults for the non-secret bucket and integration variables to
-allow `dbt parse` to work without those variables being injected into a local
-shell. Override these values in dbt Cloud or the runtime environment for each
-environment. Snowflake credentials and AWS credentials must still be supplied
-through secure environment/connection configuration.
-
-```bash
-dbt build --select SALESIQ_RAW_CUSTOMERS_LANDING+ --target dev
-dbt build --select +SALESIQ_GOLD_FCT_SALES --target dev
-dbt build --target dev
-```
-
-
-### Local PowerShell environment
-
-dbt Core does not automatically read the project's `.env` file. The bucket and
-integration have safe, non-secret defaults in the ingestion macro, which fixes
-the reported parse error when these values are not injected. If overriding them
-locally, set them in the same PowerShell session before running dbt:
-
-```powershell
-$env:SALESIQ_S3_BUCKET = "s3-salesiq-snowflake-project-2026"
-$env:SALESIQ_STORAGE_INTEGRATION = "SALESIQ_S3_INT"
-$env:SALESIQ_S3_ROOT_PREFIX = ""
-dbt parse
-dbt build --target dev
-```
-
-Snowflake connection variables referenced by `profiles.yml` (account, user,
-password, warehouse and role) must also be configured in the shell or your
-secure credential manager. Do not commit actual credentials.
+`dbt build` includes the SILVER tables and GOLD views according to their `ref()` dependencies. The separate `dbt snapshot` command runs after the successful build.

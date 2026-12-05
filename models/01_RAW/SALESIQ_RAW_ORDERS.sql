@@ -1,11 +1,5 @@
-{{ config(
-    materialized='view',
-    tags=['raw','orders']
-) }}
+{{ config(materialized='salesiq_raw_copy', salesiq_entity='orders', tags=['raw','orders']) }}
 
--- Curated RAW entry point; the dedicated LANDING model owns the S3 COPY INTO operation.
-SELECT
-    PAYLOAD,
-    SOURCE_FILENAME,
-    LOADED_AT
-FROM {{ ref('SALESIQ_RAW_ORDERS_LANDING') }}
+-- This dbt model uses the salesiq_raw_copy materialization.
+-- It creates the physical RAW table and executes COPY INTO from the shared S3 stage.
+-- Select it with: dbt run --select SALESIQ_RAW_ORDERS
