@@ -57,3 +57,8 @@ dbt build --select +SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH+
 dbt build --select +SALESIQ_GOLD_COMPLETED_SALES
 dbt snapshot
 ```
+
+
+### dbt Fusion 2.x compatibility
+
+RAW model entity routing is stored under the supported `config.meta` dictionary (`meta={'salesiq_entity': '<entity>'}`) and read by the custom materialization with `config.meta_get('salesiq_entity')`. Do not define `salesiq_entity` as a top-level dbt config key; Fusion 2.x treats unknown top-level config keys as unused/invalid configuration.

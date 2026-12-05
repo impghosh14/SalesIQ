@@ -59,3 +59,8 @@ dbt snapshot
 ## Environments
 
 Use separate dbt Cloud deployment environments for DEV, TEST and PROD, each with its own Snowflake database, role and warehouse. Set `DBT_SCHEMA_MODE=layer` for deployment jobs. Run `dbt build` followed by `dbt snapshot`. See `docs/dbt_cloud_jobs.md`.
+
+
+### dbt Fusion 2.x compatibility
+
+RAW model entity routing is stored under the supported `config.meta` dictionary (`meta={'salesiq_entity': '<entity>'}`) and read by the custom materialization with `config.meta_get('salesiq_entity')`. Do not define `salesiq_entity` as a top-level dbt config key; Fusion 2.x treats unknown top-level config keys as unused/invalid configuration.

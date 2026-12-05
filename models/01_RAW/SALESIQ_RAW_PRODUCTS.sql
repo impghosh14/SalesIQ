@@ -1,5 +1,10 @@
-{{ config(materialized='salesiq_raw_copy', salesiq_entity='products', tags=['raw','products']) }}
+{{ config(
+    materialized='salesiq_raw_copy',
+    meta={'salesiq_entity': 'products'},
+    tags=['raw','products']
+) }}
 
 -- This dbt model uses the salesiq_raw_copy materialization.
 -- It creates the physical RAW table and executes COPY INTO from the shared S3 stage.
--- Select it with: dbt run --select SALESIQ_RAW_PRODUCTS
+-- It selects the entity-specific S3 path through config.meta_get('salesiq_entity').
+-- Select it with: dbt build --select SALESIQ_RAW_PRODUCTS
