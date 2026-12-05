@@ -20,23 +20,69 @@ models:
     columns:
       - name: PAYLOAD
         tests: [not_null]
-  - name: SALESIQ_BRONZE_DIM_CUSTOMERS
+  - name: SALESIQ_BRONZE_CUSTOMERS
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+      - name: CUSTOMER_ID
+        tests: [not_null]
+  - name: SALESIQ_BRONZE_ORDERS
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+      - name: ORDER_ID
+        tests: [not_null]
+  - name: SALESIQ_BRONZE_PRODUCTS
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+      - name: PRODUCT_ID
+        tests: [not_null]
+  - name: SALESIQ_BRONZE_SHIPPING
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+      - name: SHIPMENT_ID
+        tests: [not_null]
+  - name: SALESIQ_BRONZE_SUPPLIERS
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+      - name: SUPPLIER_ID
+        tests: [not_null]
+  - name: SALESIQ_DIM_CUSTOMERS
     columns:
       - name: CUSTOMER_ID
         tests: [not_null, unique]
-  - name: SALESIQ_BRONZE_DIM_PRODUCTS
+  - name: SALESIQ_DIM_PRODUCTS
     columns:
       - name: PRODUCT_ID
         tests: [not_null, unique]
-  - name: SALESIQ_BRONZE_DIM_SUPPLIERS
+  - name: SALESIQ_DIM_SUPPLIERS
     columns:
       - name: SUPPLIER_ID
         tests: [not_null, unique]
-  - name: SALESIQ_BRONZE_FACT_SALES
+  - name: SALESIQ_FACT_SALES
     columns:
       - name: ORDER_ID
         tests: [not_null, unique]
-  - name: SALESIQ_BRONZE_FACT_SHIPPING
+  - name: SALESIQ_FACT_SHIPPING
     columns:
       - name: SHIPMENT_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH
+    columns:
+      - name: ORDER_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_SILVER_COMPLETED_SALES
+    columns:
+      - name: ORDER_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_GOLD_ACTIVE_ORDERS_CURRENT_MONTH
+    columns:
+      - name: ORDER_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_GOLD_COMPLETED_SALES
+    columns:
+      - name: ORDER_ID
         tests: [not_null, unique]

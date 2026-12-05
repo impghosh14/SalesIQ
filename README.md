@@ -1,32 +1,61 @@
 # SalesIQ Data Platform
 
-SalesIQ ingests JSON files from AWS S3 into Snowflake, transforms them with dbt, and publishes Tableau-ready reporting views.
+SalesIQ loads JSON files from AWS S3 into Snowflake through dbt. The project keeps the existing RAW ingestion layout, creates structured BRONZE source models, maintains SCD Type 2 snapshots associated with BRONZE, and now includes example business-ready SILVER tables and GOLD reporting views.
 
 ## Architecture
 
-- `models/01_RAW/`: five enabled dbt RAW models. Each creates its physical RAW table and executes its entity-specific `COPY INTO`; payload and ingestion metadata are retained here.
-- `models/02_BRONZE/01_DIMENSION/`: typed, deduplicated customer, product and supplier dimensions.
-- `models/02_BRONZE/02_FACT/`: sales and shipping fact tables, including customer enrichment and shipping date/duration logic.
-- `snapshots/02_BRONZE/03_HISTORY/`: dbt SCD Type 2 snapshots. Customer attribute changes are versioned with `DBT_VALID_FROM` / `DBT_VALID_TO` metadata.
-- `models/04_GOLD/`: final Tableau dashboard views.
-- `python_uploader/`: existing Python uploader, unchanged.
+```text
+models/
+  01_RAW/                         # entity-specific COPY INTO models
+  02_BRONZE/
+    SALESIQ_BRONZE_<ENTITY>.sql   # typed source attributes + full JSON payload + metadata
+    DIM/                          # SALESIQ_DIM_* dimensions
+    FACT/                         # SALESIQ_FACT_* facts
+  03_SILVER/
+    SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH.sql
+    SALESIQ_SILVER_COMPLETED_SALES.sql
+  04_GOLD/
+    SALESIQ_GOLD_ACTIVE_ORDERS_CURRENT_MONTH.sql
+    SALESIQ_GOLD_COMPLETED_SALES.sql
+snapshots/02_BRONZE/SNAPSHOT/     # SALESIQ_HIST_* dbt SCD Type 2 snapshots
+macros/                           # schema routing, JSON/date extraction, RAW ingestion
+python_uploader/                  # original uploader; unchanged
+```
 
-The pass-through Bronze copies and the separate Silver layer have been removed. RAW is the immutable landing layer; Bronze now contains the first useful typed business entities.
+The snapshot SQL files must live under dbt's configured `snapshot-paths`; therefore they are physically under `snapshots/02_BRONZE/SNAPSHOT/`, while their target schema is BRONZE in layer mode. They are not ordinary models and cannot be placed under `models/02_BRONZE/` and still be discovered by dbt's snapshot command.
+
+## Data flow
+
+1. **RAW** stores the original JSON payload as VARIANT, source filename and load timestamp. Direct and history S3 prefixes are loaded with `FORCE=FALSE`.
+2. **BRONZE base models** flatten top-level JSON objects/arrays, expose supported attributes as typed columns, preserve the full source object in `PAYLOAD`, and retain ingestion metadata.
+3. **BRONZE/DIM** contains deduplicated customer, product and supplier dimensions. **BRONZE/FACT** contains entity-level sales and shipping facts.
+4. **BRONZE snapshots** maintain SCD Type 2 versions for customers, orders, products, shipping and suppliers. Snapshot files are stored in `snapshots/02_BRONZE/SNAPSHOT/` and target the BRONZE schema.
+5. **SILVER** contains business logic as tables: active orders for the current calendar month and completed sales.
+6. **GOLD** contains Tableau-facing views selecting from the corresponding SILVER tables.
+
+## Business logic examples
+
+- `SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH` includes orders whose `ORDER_DATE` falls in the current calendar month and whose normalized status is one of `ACTIVE`, `OPEN`, `PENDING`, `PROCESSING`, or `CONFIRMED`. The month is evaluated at query/model-refresh time using Snowflake `CURRENT_DATE()`.
+- `SALESIQ_SILVER_COMPLETED_SALES` includes orders whose normalized `ORDER_STATUS` is exactly `COMPLETED`. It is not restricted to the current month.
+- Both SILVER models enrich orders with `CUSTOMER_NAME` using the BRONZE customer dimension.
+- `SALESIQ_GOLD_ACTIVE_ORDERS_CURRENT_MONTH` and `SALESIQ_GOLD_COMPLETED_SALES` are views over their matching SILVER tables. Build the models on the normal dbt schedule so the SILVER tables stay current.
+
+These status values are explicit starter business rules. If the source system uses different status labels, update the filters to match the agreed SalesIQ status dictionary.
 
 ## First run
 
-1. Reuse the existing AWS/Snowflake integration, external stage and JSON file format; no S3/IAM changes are included in this revision.
-2. Configure dbt Cloud developer credentials with the developer's own default schema.
-3. Set `DBT_SCHEMA_MODE=developer` for personal development runs.
-4. Run `dbt build` (or `dbt build --select SALESIQ_RAW_SHIPPING+` to ingest shipping and build its downstream models).
+Reuse the existing Snowflake storage integration, stage and JSON file format. No AWS/IAM changes are part of this revision. Configure dbt Cloud developer credentials with the developer's own default schema and set `DBT_SCHEMA_MODE=developer`. Then run:
 
-## Scheduled environments
+```bash
+dbt deps
+dbt debug
+dbt parse
+dbt build
+dbt snapshot
+```
 
-Create separate dbt Cloud deployment jobs for DEV, TEST and PROD. Each environment uses its matching Snowflake database, role and warehouse and sets `DBT_SCHEMA_MODE=layer`. Run `dbt build`; dbt follows RAW → BRONZE → GOLD and executes tests/snapshots according to the configured job commands. See `docs/dbt_cloud_jobs.md`.
+`dbt build` runs all models and tests in dependency order. `dbt snapshot` runs after a successful build to capture SCD Type 2 changes.
 
-## Schema behavior
+## Environments
 
-- Developer mode: all models use the active developer target schema.
-- Scheduled layer mode: models route to `RAW`, `BRONZE` and `GOLD` in the selected environment database. Snapshots use `BRONZE` as their target schema.
-
-See `dbt_README.md` for model details and `docs/dbt_cloud_jobs.md` for grants and orchestration.
+Use separate dbt Cloud deployment environments for DEV, TEST and PROD, each with its own Snowflake database, role and warehouse. Set `DBT_SCHEMA_MODE=layer` for deployment jobs. Run `dbt build` followed by `dbt snapshot`. See `docs/dbt_cloud_jobs.md`.

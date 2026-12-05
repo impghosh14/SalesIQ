@@ -1,80 +1,63 @@
 # SalesIQ dbt implementation guide
 
-## Project architecture
+## Project layout
 
 ```text
-models/01_RAW/                         -- COPY INTO landing tables; source JSON + load metadata
-models/02_BRONZE/01_DIMENSION/         -- typed, deduplicated customer/product/supplier dimensions
-models/02_BRONZE/02_FACT/              -- sales and shipping facts; joins and business rules
-snapshots/02_BRONZE/03_HISTORY/        -- SCD Type 2 history (dbt snapshots)
-models/04_GOLD/                        -- Tableau-facing reporting views
-macros/                                -- schema routing, JSON/date extraction and RAW ingestion
+models/01_RAW/                    # unchanged RAW COPY INTO models
+models/02_BRONZE/                 # flattened entity/source models
+models/02_BRONZE/DIM/             # SALESIQ_DIM_CUSTOMERS / PRODUCTS / SUPPLIERS
+models/02_BRONZE/FACT/            # SALESIQ_FACT_SALES / SHIPPING
+models/03_SILVER/                 # business logic tables
+models/04_GOLD/                   # Tableau-facing views
+snapshots/02_BRONZE/SNAPSHOT/     # SALESIQ_HIST_* SCD Type 2 snapshot SQL
 ```
 
-There are five enabled RAW dbt models: customers, orders, products, shipping and suppliers. Each creates its physical table if necessary and executes an entity-specific `COPY INTO` from both `direct_data` and `history_data`. `FORCE=FALSE` respects Snowflake load history.
+## Layer responsibilities
 
-## Medallion layers
+The five `SALESIQ_BRONZE_<ENTITY>` models are the first structured layer after RAW. They flatten top-level JSON objects/arrays, expose supported source attributes as typed columns, preserve the complete source object in `PAYLOAD`, and retain `SOURCE_FILENAME` and `LOADED_AT`.
 
-| Folder | Scheduled schema | Materialization | Responsibility |
-|---|---|---|---|
-| `models/01_RAW` | RAW | Table via custom COPY INTO materialization | Original JSON payload, source filename, load timestamp |
-| `models/02_BRONZE/01_DIMENSION` | BRONZE | Table | Cleaned, typed and deduplicated dimensions |
-| `models/02_BRONZE/02_FACT` | BRONZE | Table | Sales/shipping facts, joins and business logic |
-| `snapshots/02_BRONZE/03_HISTORY` | BRONZE | dbt snapshot (SCD Type 2) | Historical versions of tracked customer attributes |
-| `models/04_GOLD` | GOLD | View | Dashboard-ready Tableau datasets |
+Curated dimensions and facts live in BRONZE subfolders. Model names intentionally omit the word `BRONZE`: `SALESIQ_DIM_*` and `SALESIQ_FACT_*`. Cross-entity business joins and reporting-specific filters belong in SILVER.
 
-The duplicate pass-through Bronze payload tables and the separate SILVER layer have been removed intentionally. Bronze is now the curated layer directly after RAW. Gold remains the presentation layer.
+## SILVER business models
 
-## Execution
+- `SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH` is a table. It returns the latest record per order, joins the customer dimension for `CUSTOMER_NAME`, filters `ORDER_DATE` to the current calendar month, and treats `ACTIVE`, `OPEN`, `PENDING`, `PROCESSING`, and `CONFIRMED` as active statuses (case-insensitive, whitespace-trimmed).
+- `SALESIQ_SILVER_COMPLETED_SALES` is a table. It returns the latest record per order with `ORDER_STATUS = 'COMPLETED'` (case-insensitive, whitespace-trimmed), enriched with customer name. It includes completed orders across all dates.
 
-```bash
-# One RAW model only
- dbt run --select SALESIQ_RAW_SHIPPING
+The status lists are explicit example business rules, not inferred source-system metadata. Confirm the official status dictionary with the business before production sign-off. If the business wants completed sales limited to the current month, add the same date range predicate used by the active-orders model.
 
-# RAW shipping plus all downstream dependent models
- dbt build --select SALESIQ_RAW_SHIPPING+
+## GOLD reporting views
 
-# Entire platform
- dbt build
-```
+- `SALESIQ_GOLD_ACTIVE_ORDERS_CURRENT_MONTH` is a view selecting from `SALESIQ_SILVER_ACTIVE_ORDERS_CURRENT_MONTH`.
+- `SALESIQ_GOLD_COMPLETED_SALES` is a view selecting from `SALESIQ_SILVER_COMPLETED_SALES`.
 
-Use `dbt build` for the scheduled job. To keep SCD2 history current, configure the deployment job to run `dbt build` followed by `dbt snapshot` (or use a dbt build command sequence supported by the dbt Cloud job). Snapshots are not automatically executed by `dbt build` in standard dbt Core behavior.
+Use the GOLD views as the Tableau-facing objects. SILVER remains table materialized; GOLD remains view materialized through `dbt_project.yml` and explicit model configs.
 
-## JSON and date extraction
+## BRONZE SCD Type 2 snapshots
 
-`GET_IGNORE_CASE` handles case differences. The JSON helper supports one or multiple candidate keys without generating invalid one-argument `COALESCE` calls. The date helper attempts Snowflake automatic date parsing, timestamp parsing, and common explicit formats. Shipping aliases include common ship/dispatch and delivered date names. If a source uses a different key or stores dates in a nested object, inspect RAW `PAYLOAD` and add the exact JSON path/key; SQL cannot infer a field that is absent from the source.
+The five `SALESIQ_HIST_*` files are dbt snapshots physically stored under `snapshots/02_BRONZE/SNAPSHOT/`. This is the correct dbt structure: snapshot resources must be located under a configured `snapshot-paths` directory. The folder name `SNAPSHOT` is simply the organisational subfolder; each snapshot config sets `target_schema='BRONZE'`, so layer-mode deployment writes the snapshot tables into the BRONZE schema. Do not move snapshot SQL files into `models/02_BRONZE/`, because dbt would then parse them as models rather than snapshots.
 
-## SCD Type 2 history
+Snapshots use each entity's business key and check tracked attributes for changes. dbt maintains `DBT_VALID_FROM`, `DBT_VALID_TO`, and `DBT_SCD_ID`. Run `dbt snapshot` after successful model builds. Snapshots capture changes observed between runs; they do not reconstruct multiple older versions already bundled in historical files without effective-date/change-event fields and a dedicated historical backfill.
 
-`SALESIQ_SNAPSHOT_CUSTOMERS` snapshots `SALESIQ_BRONZE_DIM_CUSTOMERS` using `CUSTOMER_ID` as the business key and checks `CUSTOMER_NAME`, `EMAIL`, `CITY`, and `COUNTRY`. dbt maintains validity columns (`DBT_VALID_FROM`, `DBT_VALID_TO`) and a current version where `DBT_VALID_TO` is NULL. Add other snapshot models under the same `03_HISTORY` folder as additional entities need historization.
+## Date parsing
 
-## Developer and deployment schemas
+The `salesiq_json_date` macro tries Snowflake automatic date parsing, NTZ/TZ timestamp parsing, explicit ISO and common day/month formats, compact `YYYYMMDD`, and numeric epoch seconds/milliseconds. It cannot infer unknown JSON keys or nested structures. If shipping dates remain NULL, inspect actual payloads and map the exact source key/path rather than guessing.
 
-In `DBT_SCHEMA_MODE=developer`, models and snapshots use the active dbt target schema. In `DBT_SCHEMA_MODE=layer`, models route to RAW, BRONZE and GOLD in the selected database; the customer snapshot targets BRONZE. Deployment environments select their own database:
+## Developer and deployment schema routing
 
-- DEV → `SALESIQ_DEV_DB`
-- TEST → `SALESIQ_TEST_DB`
-- PROD → `SALESIQ_PROD_DB`
+- `DBT_SCHEMA_MODE=developer`: models and snapshots use the active developer target schema.
+- `DBT_SCHEMA_MODE=layer`: RAW models route to RAW, BRONZE models and snapshots to BRONZE, SILVER models to SILVER, and GOLD models to GOLD.
 
-The developer schema and role must have the relevant object privileges. The existing S3 integration, IAM role, stage and file format are reused.
+The selected dbt Cloud environment chooses the database: DEV=`SALESIQ_DEV_DB`, TEST=`SALESIQ_TEST_DB`, PROD=`SALESIQ_PROD_DB`. No developer schema is hardcoded.
 
-## Validation
+## Commands
 
 ```bash
 dbt deps
-dbt debug --target dev
+dbt debug
 dbt parse
 dbt ls --resource-type model
-dbt build --target dev
-dbt snapshot --target dev
+dbt build
+dbt snapshot
 ```
 
-Check RAW shipping values before trusting date outputs:
-
-```sql
-SELECT PAYLOAD, SOURCE_FILENAME, LOADED_AT
-FROM SALESIQ_DEV_DB.DBT_PGHOSH.SALESIQ_RAW_SHIPPING
-LIMIT 10;
-```
-
-Compare source keys and date formats with the aliases in `SALESIQ_BRONZE_FACT_SHIPPING.sql`.
+`dbt build` includes the SILVER tables and GOLD views according to their `ref()` dependencies. The separate `dbt snapshot` command runs after the successful build.

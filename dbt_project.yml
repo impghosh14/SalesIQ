@@ -1,5 +1,5 @@
 name: salesiq
-version: '3.1.0'
+version: '3.2.0'
 config-version: 2
 profile: salesiq
 
@@ -22,7 +22,15 @@ models:
       +schema: BRONZE
       +materialized: table
       +tags: [bronze, salesiq]
+    03_SILVER:
+      +schema: SILVER
+      +materialized: table
+      +tags: [silver, salesiq]
     04_GOLD:
       +schema: GOLD
       +materialized: view
       +tags: [gold, salesiq]
+
+snapshots:
+  salesiq:
+    +target_schema: BRONZE

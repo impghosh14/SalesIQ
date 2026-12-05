@@ -1,4 +1,4 @@
-{% snapshot SALESIQ_SNAPSHOT_CUSTOMERS %}
+{% snapshot SALESIQ_HIST_CUSTOMERS %}
 {{
   config(
     target_schema='BRONZE',
@@ -8,5 +8,5 @@
   )
 }}
 SELECT CUSTOMER_ID, CUSTOMER_NAME, EMAIL, CITY, COUNTRY
-FROM {{ ref('SALESIQ_BRONZE_DIM_CUSTOMERS') }}
+FROM {{ ref('SALESIQ_DIM_CUSTOMERS') }}
 {% endsnapshot %}

@@ -6,7 +6,7 @@ salesiq:
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
       user: "{{ env_var('SNOWFLAKE_USER') }}"
       password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
-      role: "{{ env_var('SNOWFLAKE_ROLE_DEV', 'SALESIQ_DEV_DBT_ROLE') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE_DEV', 'SALESIQ_DEV_DEVELOPER') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE_DEV') }}"
       database: SALESIQ_DEV_DB
       schema: "{{ env_var('DBT_USER_SCHEMA') }}"

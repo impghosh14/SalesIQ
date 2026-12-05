@@ -16,15 +16,23 @@ COALESCE(
     TRY_TO_DATE({{ raw_date }}),
     TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }})),
     TO_DATE(TRY_TO_TIMESTAMP_TZ({{ raw_date }})),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }}, 'YYYY-MM-DD HH24:MI:SS')),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }}, 'DD-MM-YYYY HH24:MI:SS')),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }}, 'DD/MM/YYYY HH24:MI:SS')),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }}, 'MM/DD/YYYY HH12:MI:SS AM')),
+    TRY_TO_DATE({{ raw_date }}, 'YYYY-MM-DD'),
     TRY_TO_DATE({{ raw_date }}, 'DD-MM-YYYY'),
     TRY_TO_DATE({{ raw_date }}, 'MM/DD/YYYY'),
     TRY_TO_DATE({{ raw_date }}, 'DD/MM/YYYY'),
     TRY_TO_DATE({{ raw_date }}, 'YYYY/MM/DD'),
-    TRY_TO_DATE({{ raw_date }}, 'YYYYMMDD')
+    TRY_TO_DATE({{ raw_date }}, 'YYYYMMDD'),
+    TRY_TO_DATE({{ raw_date }}, 'DD-MON-YYYY'),
+    TRY_TO_DATE({{ raw_date }}, 'MM-DD-YYYY'),
+    TRY_TO_DATE({{ raw_date }}, 'DD.MM.YYYY')
 )
 {%- endmacro %}
 
-{# Normalize a top-level JSON object or top-level array into one row per object. #}
+{# Normalize a top-level JSON object or array into one row per object. #}
 {% macro salesiq_flatten_payload(payload_expr) -%}
 LATERAL FLATTEN(
     INPUT => IFF(
