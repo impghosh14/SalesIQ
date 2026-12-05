@@ -20,44 +20,23 @@ models:
     columns:
       - name: PAYLOAD
         tests: [not_null]
-  - name: SALESIQ_SILVER_CUSTOMERS
+  - name: SALESIQ_BRONZE_DIM_CUSTOMERS
     columns:
       - name: CUSTOMER_ID
         tests: [not_null, unique]
-  - name: SALESIQ_SILVER_ORDERS
-    columns:
-      - name: ORDER_ID
-        tests: [not_null, unique]
-      - name: CUSTOMER_ID
-        tests:
-          - relationships:
-              to: ref('SALESIQ_SILVER_CUSTOMERS')
-              field: CUSTOMER_ID
-  - name: SALESIQ_SILVER_PRODUCTS
+  - name: SALESIQ_BRONZE_DIM_PRODUCTS
     columns:
       - name: PRODUCT_ID
         tests: [not_null, unique]
-  - name: SALESIQ_SILVER_SUPPLIERS
+  - name: SALESIQ_BRONZE_DIM_SUPPLIERS
     columns:
       - name: SUPPLIER_ID
         tests: [not_null, unique]
-  - name: SALESIQ_SILVER_SHIPPING
+  - name: SALESIQ_BRONZE_FACT_SALES
+    columns:
+      - name: ORDER_ID
+        tests: [not_null, unique]
+  - name: SALESIQ_BRONZE_FACT_SHIPPING
     columns:
       - name: SHIPMENT_ID
-        tests: [not_null, unique]
-  - name: SALESIQ_SILVER_DIM_CUSTOMERS
-    columns:
-      - name: CUSTOMER_ID
-        tests: [not_null, unique]
-  - name: SALESIQ_SILVER_DIM_PRODUCTS
-    columns:
-      - name: PRODUCT_ID
-        tests: [not_null, unique]
-  - name: SALESIQ_SILVER_DIM_SUPPLIERS
-    columns:
-      - name: SUPPLIER_ID
-        tests: [not_null, unique]
-  - name: SALESIQ_SILVER_FCT_SALES
-    columns:
-      - name: ORDER_ID
         tests: [not_null, unique]

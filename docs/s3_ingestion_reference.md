@@ -32,4 +32,4 @@ Daily loading is part of dbt model execution. Use `dbt run --select SALESIQ_RAW_
 
 ## Database and schema selection
 
-The selected dbt Cloud environment/target selects the environment database. In developer mode, the target schema comes from each developer's own dbt Cloud personal credentials (or local `DBT_USER_SCHEMA`). In scheduled layer mode, `DBT_SCHEMA_MODE=layer` routes models to RAW, BRONZE, SILVER and GOLD. No model SQL contains `USE DATABASE`, `USE SCHEMA`, or a hardcoded developer schema.
+The selected dbt Cloud environment/target selects the environment database. In developer mode, the target schema comes from each developer's own dbt Cloud personal credentials (or local `DBT_USER_SCHEMA`). In scheduled layer mode, `DBT_SCHEMA_MODE=layer` routes models to RAW, BRONZE and GOLD. No model SQL contains `USE DATABASE`, `USE SCHEMA`, or a hardcoded developer schema.

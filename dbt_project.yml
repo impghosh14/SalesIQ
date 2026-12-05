@@ -22,10 +22,6 @@ models:
       +schema: BRONZE
       +materialized: table
       +tags: [bronze, salesiq]
-    03_SILVER:
-      +schema: SILVER
-      +materialized: table
-      +tags: [silver, salesiq]
     04_GOLD:
       +schema: GOLD
       +materialized: view

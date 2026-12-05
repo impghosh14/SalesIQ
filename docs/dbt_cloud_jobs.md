@@ -2,7 +2,7 @@
 
 ## Model execution design
 
-RAW is now a set of real dbt model nodes backed by a custom Snowflake materialization (`salesiq_raw_copy`). Selecting a RAW model creates its physical table if needed and runs `COPY INTO` from the shared external stage. RAW is no longer disabled or a manual-only SQL folder. Bronze models use `ref()` to RAW models, so dbt understands the dependency graph.
+RAW is now a set of real dbt model nodes backed by a custom Snowflake materialization (`salesiq_raw_copy`). Selecting a RAW model creates its physical table if needed and runs `COPY INTO` from the shared external stage. RAW is no longer disabled or a manual-only SQL folder. Bronze dimension and fact models use `ref()` to RAW models (and to each other where required), so dbt understands the dependency graph. The former pass-through Bronze and separate Silver layer are removed.
 
 ## Developer runs
 
@@ -22,7 +22,7 @@ The first command ingests only the customer entity. The second runs customer RAW
 
 ## Scheduled jobs (DEV / TEST / PROD)
 
-Create one dbt Cloud deployment environment and one scheduled job per environment. Select the matching Snowflake connection/credentials so the target database is correct. Set `DBT_SCHEMA_MODE=layer` in each deployment environment. Do not set a developer-specific default schema in deployment mode. The schema routing macro sends each model to its folder schema: RAW, BRONZE, SILVER, GOLD.
+Create one dbt Cloud deployment environment and one scheduled job per environment. Select the matching Snowflake connection/credentials so the target database is correct. Set `DBT_SCHEMA_MODE=layer` in each deployment environment. Do not set a developer-specific default schema in deployment mode. The schema routing macro sends each model to its folder schema: RAW, BRONZE, GOLD.
 
 | Job | dbt Cloud deployment environment | Snowflake database | Role / warehouse |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Use this command in each job:
 dbt build
 ```
 
-The dbt DAG guarantees RAW ingestion runs before BRONZE, then SILVER, then GOLD. Tests run as part of `dbt build`; a failed RAW operation or test fails the job. Schedule the jobs at the required daily time. Promote changes to TEST and PROD only after DEV validation.
+The dbt DAG guarantees RAW ingestion runs before BRONZE dimensions/facts and then GOLD. Tests run as part of `dbt build`; a failed RAW operation or test fails the job. Schedule the jobs at the required daily time. Promote changes to TEST and PROD only after DEV validation.
 
 ## Required Snowflake grants
 
@@ -51,7 +51,7 @@ GRANT USAGE ON STAGE SALESIQ_DEV_DB.RAW.SALESIQ_S3_EXT_STAGE TO ROLE SALESIQ_DEV
 GRANT USAGE ON FILE FORMAT SALESIQ_DEV_DB.RAW.SALESIQ_JSON_FORMAT TO ROLE SALESIQ_DEV_DEVELOPER;
 ```
 
-For scheduled jobs, grant equivalent database/schema privileges to the deployment role in each environment. The scheduled role needs CREATE TABLE in RAW/BRONZE/SILVER and CREATE VIEW in GOLD, plus SELECT/INSERT/ownership privileges needed for dbt table replacement and tests. Existing S3 integration, IAM role, stage and file format are reused; do not recreate them per job.
+For scheduled jobs, grant equivalent database/schema privileges to the deployment role in each environment. The scheduled role needs CREATE TABLE in RAW/BRONZE and CREATE VIEW in GOLD, plus SELECT/INSERT/ownership privileges needed for dbt table replacement and tests. Existing S3 integration, IAM role, stage and file format are reused; do not recreate them per job.
 
 ## Individual RAW model selection
 
@@ -71,3 +71,7 @@ dbt run-operation salesiq_load_raw_data
 ```
 
 Prefer dbt model selection and `dbt build` for scheduled pipelines because those operations participate in the dbt DAG and test lifecycle.
+
+## SCD Type 2 snapshot schedule
+
+`dbt build` does not execute snapshots in standard dbt Core. Add a separate `dbt snapshot` command after the successful model build in the deployment job so `SALESIQ_SNAPSHOT_CUSTOMERS` captures attribute changes. Run snapshots against the same environment target/database as the models.

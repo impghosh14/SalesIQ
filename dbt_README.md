@@ -3,68 +3,62 @@
 ## Project architecture
 
 ```text
-models/01_RAW/       -- dbt models with custom COPY INTO materialization; physical tables
-models/02_BRONZE/    -- dbt tables preserving JSON payload and ingestion metadata
-models/03_SILVER/    -- typed, deduplicated, joined business models; dimensions and facts
-models/04_GOLD/      -- final dashboard-specific reporting views for Tableau
-macros/              -- schema routing, JSON extraction and RAW ingestion materialization
+models/01_RAW/                         -- COPY INTO landing tables; source JSON + load metadata
+models/02_BRONZE/01_DIMENSION/         -- typed, deduplicated customer/product/supplier dimensions
+models/02_BRONZE/02_FACT/              -- sales and shipping facts; joins and business rules
+snapshots/02_BRONZE/03_HISTORY/        -- SCD Type 2 history (dbt snapshots)
+models/04_GOLD/                        -- Tableau-facing reporting views
+macros/                                -- schema routing, JSON/date extraction and RAW ingestion
 ```
 
-There are five RAW dbt models: `SALESIQ_RAW_CUSTOMERS`, `SALESIQ_RAW_ORDERS`, `SALESIQ_RAW_PRODUCTS`, `SALESIQ_RAW_SHIPPING`, and `SALESIQ_RAW_SUPPLIERS`. Each model creates its physical table if necessary and runs a dedicated `COPY INTO` for its entity. The copy pattern includes both `direct_data` and `history_data`; `FORCE=FALSE` respects Snowflake load history.
+There are five enabled RAW dbt models: customers, orders, products, shipping and suppliers. Each creates its physical table if necessary and executes an entity-specific `COPY INTO` from both `direct_data` and `history_data`. `FORCE=FALSE` respects Snowflake load history.
 
 ## Medallion layers
 
 | Folder | Scheduled schema | Materialization | Responsibility |
 |---|---|---|---|
-| `models/01_RAW` | RAW | Physical table via custom COPY INTO materialization | Source JSON and ingestion metadata |
-| `models/02_BRONZE` | BRONZE | Table | Source-preserving payload layer |
-| `models/03_SILVER` | SILVER | Table | Cleansing, typing, deduplication, joins, reusable business logic, facts and dimensions |
-| `models/04_GOLD` | GOLD | View | Final dashboard-facing reporting datasets for Tableau |
+| `models/01_RAW` | RAW | Table via custom COPY INTO materialization | Original JSON payload, source filename, load timestamp |
+| `models/02_BRONZE/01_DIMENSION` | BRONZE | Table | Cleaned, typed and deduplicated dimensions |
+| `models/02_BRONZE/02_FACT` | BRONZE | Table | Sales/shipping facts, joins and business logic |
+| `snapshots/02_BRONZE/03_HISTORY` | BRONZE | dbt snapshot (SCD Type 2) | Historical versions of tracked customer attributes |
+| `models/04_GOLD` | GOLD | View | Dashboard-ready Tableau datasets |
 
-Fact and dimension models belong in SILVER. GOLD is reserved for final dashboard-specific views. There is no separate BUSINESS layer.
+The duplicate pass-through Bronze payload tables and the separate SILVER layer have been removed intentionally. Bronze is now the curated layer directly after RAW. Gold remains the presentation layer.
 
-## RAW individual and full execution
+## Execution
 
 ```bash
-# One RAW entity only
-dbt run --select SALESIQ_RAW_CUSTOMERS
+# One RAW model only
+ dbt run --select SALESIQ_RAW_SHIPPING
 
-# One entity and all downstream models/tests
-dbt build --select SALESIQ_RAW_CUSTOMERS+
+# RAW shipping plus all downstream dependent models
+ dbt build --select SALESIQ_RAW_SHIPPING+
 
-# Entire pipeline, including all five RAW COPY INTO models
-dbt build
+# Entire platform
+ dbt build
 ```
 
-The RAW files are now enabled dbt model nodes. They are no longer standalone-only SQL scripts. Use `dbt build` for scheduled execution so the dependency graph and tests are respected. The older `dbt run-operation salesiq_load_raw_data` macro remains available for ad hoc use, but is not required for the scheduled job.
+Use `dbt build` for the scheduled job. To keep SCD2 history current, configure the deployment job to run `dbt build` followed by `dbt snapshot` (or use a dbt build command sequence supported by the dbt Cloud job). Snapshots are not automatically executed by `dbt build` in standard dbt Core behavior.
 
-## SILVER JSON handling
+## JSON and date extraction
 
-Silver models use Snowflake `GET_IGNORE_CASE` through `salesiq_json_value`, so common uppercase/lowercase JSON key differences do not silently produce all-null fields. They also normalize either a top-level JSON object or a top-level JSON array into rows. Entity key aliases are included for common variants (for example `CATEGORY`/`CATAGORY`). Non-empty Silver tests make a zero-row result visible as a failing test instead of a seemingly successful empty build. Review the source key mappings if your actual JSON uses different business field names.
+`GET_IGNORE_CASE` handles case differences. The JSON helper supports one or multiple candidate keys without generating invalid one-argument `COALESCE` calls. The date helper attempts Snowflake automatic date parsing, timestamp parsing, and common explicit formats. Shipping aliases include common ship/dispatch and delivered date names. If a source uses a different key or stores dates in a nested object, inspect RAW `PAYLOAD` and add the exact JSON path/key; SQL cannot infer a field that is absent from the source.
 
-## Developer-specific schemas
+## SCD Type 2 history
 
-In developer mode (`DBT_SCHEMA_MODE=developer`), the schema comes from the active dbt target's `target.schema`. In dbt Cloud, each developer must use their own personal development credentials/schema. For local CLI runs, set `DBT_USER_SCHEMA` in the developer's local environment. No individual schema name is hardcoded in project SQL or macros. The RAW custom materialization creates the selected schema if it does not exist, provided the role has `CREATE SCHEMA` on the database. Existing schemas also require the relevant create/select privileges.
+`SALESIQ_SNAPSHOT_CUSTOMERS` snapshots `SALESIQ_BRONZE_DIM_CUSTOMERS` using `CUSTOMER_ID` as the business key and checks `CUSTOMER_NAME`, `EMAIL`, `CITY`, and `COUNTRY`. dbt maintains validity columns (`DBT_VALID_FROM`, `DBT_VALID_TO`) and a current version where `DBT_VALID_TO` is NULL. Add other snapshot models under the same `03_HISTORY` folder as additional entities need historization.
 
-## Scheduled environment schemas
+## Developer and deployment schemas
 
-In deployment mode (`DBT_SCHEMA_MODE=layer`), the schema routing macro uses the folder-level schema config. Models are written to RAW, BRONZE, SILVER and GOLD. The selected dbt Cloud deployment environment supplies the database, role and warehouse:
+In `DBT_SCHEMA_MODE=developer`, models and snapshots use the active dbt target schema. In `DBT_SCHEMA_MODE=layer`, models route to RAW, BRONZE and GOLD in the selected database; the customer snapshot targets BRONZE. Deployment environments select their own database:
 
 - DEV → `SALESIQ_DEV_DB`
 - TEST → `SALESIQ_TEST_DB`
 - PROD → `SALESIQ_PROD_DB`
 
-Create one dbt Cloud deployment environment and scheduled job per environment. Set `DBT_SCHEMA_MODE=layer` in each deployment environment and run `dbt build`. Do not set a personal default schema for scheduled jobs.
+The developer schema and role must have the relevant object privileges. The existing S3 integration, IAM role, stage and file format are reused.
 
-## Profile configuration
-
-Use `profiles.example.yml` as a local CLI template. Set `DBT_USER_SCHEMA` to your own schema in your local `.env`; the file deliberately has no hardcoded `PGHOSH` fallback. dbt Cloud uses the schema configured in the developer's personal connection credentials for development.
-
-## Source field mappings
-
-The starter transformations expect the following business concepts: CUSTOMERS (customer ID, name, email, city, country); ORDERS (order ID, customer ID, date, amount, status); PRODUCTS (product ID, name, category, unit price); SUPPLIERS (supplier ID, name, country); SHIPPING (shipment ID, order ID, carrier, ship date, delivery date, status). Key extraction is case-insensitive and includes common aliases. If a source JSON uses different field names, inspect the `PAYLOAD` object in the RAW table and add the exact alias to the relevant Silver model.
-
-## Validation commands
+## Validation
 
 ```bash
 dbt deps
@@ -72,6 +66,15 @@ dbt debug --target dev
 dbt parse
 dbt ls --resource-type model
 dbt build --target dev
+dbt snapshot --target dev
 ```
 
-See `docs/dbt_cloud_jobs.md` for daily orchestration and Snowflake grants.
+Check RAW shipping values before trusting date outputs:
+
+```sql
+SELECT PAYLOAD, SOURCE_FILENAME, LOADED_AT
+FROM SALESIQ_DEV_DB.DBT_PGHOSH.SALESIQ_RAW_SHIPPING
+LIMIT 10;
+```
+
+Compare source keys and date formats with the aliases in `SALESIQ_BRONZE_FACT_SHIPPING.sql`.

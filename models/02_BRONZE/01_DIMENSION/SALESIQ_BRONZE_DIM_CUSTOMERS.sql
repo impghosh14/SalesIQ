@@ -1,8 +1,8 @@
-{{ config(materialized='table', tags=['silver','customers']) }}
+{{ config(materialized='table', tags=['bronze','dimension','customers']) }}
 WITH SOURCE_ROWS AS (
-    SELECT F.VALUE AS ROW_DATA, B.LOADED_AT, B.SOURCE_FILENAME
-    FROM {{ ref('SALESIQ_BRONZE_CUSTOMERS') }} B,
-         {{ salesiq_flatten_payload('B.PAYLOAD') }} F
+    SELECT F.VALUE AS ROW_DATA, R.LOADED_AT, R.SOURCE_FILENAME
+    FROM {{ ref('SALESIQ_RAW_CUSTOMERS') }} R,
+         {{ salesiq_flatten_payload('R.PAYLOAD') }} F
 ), EXTRACTED AS (
     SELECT
         {{ salesiq_json_value('ROW_DATA', ['CUSTOMER_ID','CUSTOMERID','ID']) }} AS CUSTOMER_ID,
