@@ -1,5 +1,5 @@
 name: salesiq
-version: '2.0.0'
+version: '3.1.0'
 config-version: 2
 profile: salesiq
 
@@ -15,25 +15,16 @@ clean-targets: ["target", "dbt_packages", "logs"]
 models:
   salesiq:
     01_RAW:
-      +schema: RAW
-      +materialized: view
-      +tags: [raw]
+      +enabled: false  # Standalone COPY INTO scripts; execute in Snowflake, not with dbt run.
     02_BRONZE:
       +schema: BRONZE
-      +materialized: view
+      +materialized: table
       +tags: [bronze]
     03_SILVER:
       +schema: SILVER
-      +materialized: view
-      +tags: [silver]
-    04_BUSINESS:
-      +schema: BUSINESS
-      +materialized: view
-      +tags: [business]
-    05_GOLD:
-      +schema: GOLD
       +materialized: table
+      +tags: [silver]
+    04_GOLD:
+      +schema: GOLD
+      +materialized: view
       +tags: [gold]
-
-vars:
-  salesiq_s3_root_prefix: ""

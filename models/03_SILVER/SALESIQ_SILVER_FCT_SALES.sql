@@ -1,0 +1,2 @@
+{{ config(materialized='table', tags=['silver','fact','sales']) }}
+SELECT ORDER_ID, CUSTOMER_ID, CUSTOMER_NAME, CUSTOMER_COUNTRY, ORDER_DATE, ORDER_AMOUNT, ORDER_STATUS FROM {{ ref('SALESIQ_SILVER_ORDER_ENRICHED') }}

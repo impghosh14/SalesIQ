@@ -1,4 +1,4 @@
-{{ config(materialized='view', tags=['silver','orders']) }}
+{{ config(materialized='table', tags=['silver','orders']) }}
 
 SELECT
     PAYLOAD:order_id::varchar AS ORDER_ID,

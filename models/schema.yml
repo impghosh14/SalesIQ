@@ -25,19 +25,19 @@ models:
     columns:
       - name: SHIPMENT_ID
         tests: [not_null, unique]
-  - name: SALESIQ_GOLD_DIM_CUSTOMERS
+  - name: SALESIQ_SILVER_DIM_CUSTOMERS
     columns:
       - name: CUSTOMER_ID
         tests: [not_null, unique]
-  - name: SALESIQ_GOLD_DIM_PRODUCTS
+  - name: SALESIQ_SILVER_DIM_PRODUCTS
     columns:
       - name: PRODUCT_ID
         tests: [not_null, unique]
-  - name: SALESIQ_GOLD_DIM_SUPPLIERS
+  - name: SALESIQ_SILVER_DIM_SUPPLIERS
     columns:
       - name: SUPPLIER_ID
         tests: [not_null, unique]
-  - name: SALESIQ_GOLD_FCT_SALES
+  - name: SALESIQ_SILVER_FCT_SALES
     columns:
       - name: ORDER_ID
         tests: [not_null, unique]

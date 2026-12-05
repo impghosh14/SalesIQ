@@ -1,8 +1,8 @@
-{{ config(materialized='view', tags=['bronze','orders']) }}
+{{ config(materialized='table', tags=['bronze','orders']) }}
 
--- Bronze preserves the source PAYLOAD AND ingestion metadata without business transformations.
+-- Bronze preserves the ingested JSON payload and file-level metadata.
 SELECT
     PAYLOAD,
     SOURCE_FILENAME,
     LOADED_AT
-FROM {{ ref('SALESIQ_RAW_ORDERS') }}
+FROM {{ source('SALESIQ_RAW', 'SALESIQ_RAW_ORDERS') }}

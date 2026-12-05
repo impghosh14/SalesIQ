@@ -1,7 +1,8 @@
 {% macro generate_schema_name(custom_schema_name, node) -%}
-    {%- if custom_schema_name is none -%}
-        {{ target.schema | upper }}
-    {%- else -%}
+    {%- set schema_mode = env_var('DBT_SCHEMA_MODE', 'developer') | lower -%}
+    {%- if schema_mode == 'layer' and custom_schema_name is not none -%}
         {{ custom_schema_name | trim | upper }}
+    {%- else -%}
+        {{ target.schema | trim | upper }}
     {%- endif -%}
 {%- endmacro %}

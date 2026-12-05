@@ -1,44 +1,43 @@
-# dbt Cloud environments and jobs
+# dbt environments, developer schemas, and deployment jobs
 
-Create three dbt Cloud deployment environments, each connected to the same project/repository but isolated by target database and service role:
+Each dbt target selects its environment database and role:
 
-| Environment | Target | Database | Role | Suggested branch |
-|---|---|---|---|---|
-| DEV | `dev` | `SALESIQ_DEV_DB` | `SALESIQ_DEV_DBT_ROLE` | `develop` |
-| TEST | `test` | `SALESIQ_TEST_DB` | `SALESIQ_TEST_DBT_ROLE` | `test` |
-| PROD | `prod` | `SALESIQ_PROD_DB` | `SALESIQ_PROD_DBT_ROLE` | `main` |
+| Environment | Target | Database | Role |
+|---|---|---|---|
+| DEV | `dev` | `SALESIQ_DEV_DB` | `SALESIQ_DEV_DBT_ROLE` |
+| TEST / QA | `test` | `SALESIQ_TEST_DB` | `SALESIQ_TEST_DBT_ROLE` |
+| PROD | `prod` | `SALESIQ_PROD_DB` | `SALESIQ_PROD_DBT_ROLE` |
 
-For each environment configure Snowflake account, user, password/SSO, role and warehouse. Configure these project/job environment variables: `SALESIQ_S3_BUCKET`, `SALESIQ_STORAGE_INTEGRATION=SALESIQ_S3_INT`, and optional `SALESIQ_S3_ROOT_PREFIX` (blank when the two data roots are at the bucket root). Keep credentials in dbt Cloud, never commit them.
+Keep the existing environment-specific warehouse configured for each target.
 
-Create one job per environment and select the corresponding deployment environment and Git branch. Commands:
+## Developer / dbt Studio execution
+
+For an individual developer, set `DBT_SCHEMA_MODE=developer` (the default) and set `DBT_USER_SCHEMA` to their personal schema, e.g. `PGHOSH`. Do not set `DBT_DEFAULT_SCHEMA` unless you need to override the profile schema. dbt builds all enabled models in that developer's schema in the selected environment database. The RAW source is read from that same personal schema when using this mode. This supports an individual developer running their own RAW SQL file in their own default schema and building their models without writing into shared layer schemas.
+
+## Scheduled environment jobs
+
+For deployment jobs, set these environment variables in each dbt Cloud environment:
+
+```text
+DBT_SCHEMA_MODE=layer
+DBT_DEFAULT_SCHEMA=RAW
+```
+
+The target's `database` still selects DEV, TEST, or PROD. In layer mode, dbt routes models according to their configured layer: BRONZE models to `BRONZE`, SILVER models to `SILVER`, and GOLD models to `GOLD`. The RAW source is read from `RAW`. The profile schema `RAW` is the default execution context for the scheduled environment.
+
+## Job commands
 
 ```bash
-dbt deps
+# DEV
 dbt build --target dev
+
+# TEST / QA
+dbt build --target test
+
+# PROD
+dbt build --target prod
 ```
 
-Use `--target test` and `--target prod` in the respective jobs. Start with DEV, validate row counts and tests, promote to TEST, then PROD. Protect the production branch and require review. Schedule TEST/PROD only after validating the first complete build.
+RAW ingestion is a separate SQL step: execute the required `models/01_RAW/SALESIQ_RAW_<ENTITY>.sql` script with the correct database and schema context before the dbt transformation build. The SQL files are intentionally excluded from dbt model execution.
 
-Useful selectors:
-
-```bash
-dbt build --select tag:raw --target dev
-dbt build --select tag:bronze+ --target dev
-dbt build --select SALESIQ_SILVER_ORDERS+ --target test
-dbt build --select tag:gold --target prod
-```
-
-Folder prefixes make the project easy to browse. Actual execution order is determined by `ref()`/`source()` dependencies in the dbt DAG; independent entities may run concurrently according to job threads. Use dbt Cloud run results / compiled manifest to inspect the exact execution graph.
-
-
-### S3 ingestion environment variables
-
-Configure these non-secret values in each dbt Cloud deployment environment:
-- `SALESIQ_S3_BUCKET=s3-salesiq-snowflake-project-2026`
-- `SALESIQ_STORAGE_INTEGRATION=SALESIQ_S3_INT`
-- `SALESIQ_S3_ROOT_PREFIX=` (leave empty when the keys begin directly with `direct_data/` and `history_data/`)
-
-The project macro also supplies defaults for the bucket and integration so parsing
-can proceed if the variables are absent. Environment-specific values should still
-be explicitly configured in DEV, TEST and PROD. Never put Snowflake passwords or
-AWS access keys in committed project files.
+Use the same approved commit for promotion. Validate DEV, then TEST/QA, then PROD. Protect the production branch and require approval.
