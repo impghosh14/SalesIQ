@@ -18,3 +18,6 @@ SalesIQ loads JSON data from AWS S3 into Snowflake and transforms it with dbt fo
 4. Run `dbt build --target dev`.
 
 See `dbt_README.md`, `docs/s3_ingestion_reference.md`, and `docs/dbt_cloud_jobs.md` for detailed instructions.
+
+
+**Scheduled ingestion:** Configure a dbt Cloud job to run `dbt run-operation salesiq_load_raw_data --target <target>` followed by `dbt build --target <target>`. See `docs/dbt_cloud_jobs.md` for the required environment variables and setup.

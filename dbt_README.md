@@ -67,3 +67,8 @@ The selected dbt target determines the database (`SALESIQ_DEV_DB`, `SALESIQ_TEST
 - Scheduled environment job: `DBT_SCHEMA_MODE=layer`, `DBT_DEFAULT_SCHEMA=RAW`. dbt models route to their configured `BRONZE`, `SILVER`, or `GOLD` schemas; the RAW source is read from `RAW`.
 
 `models/01_RAW` contains executable worksheet SQL and is disabled as a dbt model path. The stage and JSON file format are created once per environment database under its `RAW` schema by `docs/snowflake_setup.sql`.
+
+
+## Automated RAW ingestion
+
+RAW ingestion is automated with the `salesiq_load_raw_data` macro in `macros/SALESIQ_LOAD_RAW_DATA.sql`. In a scheduled dbt Cloud job, run `dbt run-operation salesiq_load_raw_data --target <target>` first, followed by `dbt build --target <target>`. The macro loads all five entities from both `direct_data` and `history_data` using the environment database's shared RAW stage and JSON file format. See `docs/dbt_cloud_jobs.md` for developer and scheduled-job commands. The SQL files in `models/01_RAW/` remain reference/manual scripts and are intentionally disabled as dbt models.

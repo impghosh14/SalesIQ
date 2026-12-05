@@ -1,6 +1,6 @@
 -- SALESIQ RAW LOAD: CUSTOMERS
--- Execute this file in a Snowflake session configured for the intended environment.
--- The active database selects DEV/TEST/PROD; the active schema selects the destination schema.
+-- Reference/manual SQL equivalent. Scheduled ingestion uses the salesiq_load_raw_data dbt macro.
+-- The dbt target selects DEV/TEST/PROD; DBT_SCHEMA_MODE selects RAW or the developer schema.
 -- Run docs/snowflake_setup.sql once per account/environment before the first load.
 -- This script loads both direct_data and history_data files for customers.
 
