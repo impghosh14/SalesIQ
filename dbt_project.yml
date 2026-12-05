@@ -33,4 +33,4 @@ models:
 
 snapshots:
   salesiq:
-    +target_schema: BRONZE
+    +tags: [bronze, snapshot, salesiq]

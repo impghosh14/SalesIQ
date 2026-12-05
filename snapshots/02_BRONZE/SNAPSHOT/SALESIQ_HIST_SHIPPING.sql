@@ -1,7 +1,7 @@
 {% snapshot SALESIQ_HIST_SHIPPING %}
 {{
   config(
-    target_schema='BRONZE',
+    target_schema=salesiq_snapshot_schema(),
     unique_key='SHIPMENT_ID',
     strategy='check',
     check_cols=['ORDER_ID', 'CARRIER', 'SHIP_DATE', 'DELIVERY_DATE', 'SHIPPING_STATUS']

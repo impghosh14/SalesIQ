@@ -34,7 +34,13 @@ Use the GOLD views as the Tableau-facing objects. SILVER remains table materiali
 
 ## BRONZE SCD Type 2 snapshots
 
-The five `SALESIQ_HIST_*` files are dbt snapshots physically stored under `snapshots/02_BRONZE/SNAPSHOT/`. This is the correct dbt structure: snapshot resources must be located under a configured `snapshot-paths` directory. The folder name `SNAPSHOT` is simply the organisational subfolder; each snapshot config sets `target_schema='BRONZE'`, so layer-mode deployment writes the snapshot tables into the BRONZE schema. Do not move snapshot SQL files into `models/02_BRONZE/`, because dbt would then parse them as models rather than snapshots.
+Snapshot schema routing is controlled by `macros/salesiq_snapshot_schema.sql` (not by the model schema macro):
+- `DBT_SCHEMA_MODE=developer`: snapshots are created in `target.schema` (for example, `DBT_PGHOSH`).
+- `DBT_SCHEMA_MODE=layer`: snapshots are created in `BRONZE`.
+
+The snapshot files must keep `target_schema=salesiq_snapshot_schema()`; do not hard-code `BRONZE` in individual snapshot configs.
+
+The five `SALESIQ_HIST_*` files are dbt snapshots physically stored under `snapshots/02_BRONZE/SNAPSHOT/`. This is the correct dbt structure: snapshot resources must be located under a configured `snapshot-paths` directory. The folder name `SNAPSHOT` is simply the organisational subfolder; each snapshot calls `salesiq_snapshot_schema()`: developer mode routes to the dbt Cloud default schema (`target.schema`), while layer mode routes to BRONZE. Do not move snapshot SQL files into `models/02_BRONZE/`, because dbt would then parse them as models rather than snapshots.
 
 Snapshots use each entity's business key and check tracked attributes for changes. dbt maintains `DBT_VALID_FROM`, `DBT_VALID_TO`, and `DBT_SCD_ID`. Run `dbt snapshot` after successful model builds. Snapshots capture changes observed between runs; they do not reconstruct multiple older versions already bundled in historical files without effective-date/change-event fields and a dedicated historical backfill.
 

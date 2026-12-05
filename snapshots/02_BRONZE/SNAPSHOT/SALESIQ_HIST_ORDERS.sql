@@ -1,7 +1,7 @@
 {% snapshot SALESIQ_HIST_ORDERS %}
 {{
   config(
-    target_schema='BRONZE',
+    target_schema=salesiq_snapshot_schema(),
     unique_key='ORDER_ID',
     strategy='check',
     check_cols=['CUSTOMER_ID', 'ORDER_DATE', 'ORDER_AMOUNT', 'ORDER_STATUS']

@@ -29,7 +29,7 @@ The snapshot SQL files must live under dbt's configured `snapshot-paths`; theref
 1. **RAW** stores the original JSON payload as VARIANT, source filename and load timestamp. Direct and history S3 prefixes are loaded with `FORCE=FALSE`.
 2. **BRONZE base models** flatten top-level JSON objects/arrays, expose supported attributes as typed columns, preserve the full source object in `PAYLOAD`, and retain ingestion metadata.
 3. **BRONZE/DIM** contains deduplicated customer, product and supplier dimensions. **BRONZE/FACT** contains entity-level sales and shipping facts.
-4. **BRONZE snapshots** maintain SCD Type 2 versions for customers, orders, products, shipping and suppliers. Snapshot files are stored in `snapshots/02_BRONZE/SNAPSHOT/` and target the BRONZE schema.
+4. **BRONZE snapshots** maintain SCD Type 2 versions for customers, orders, products, shipping and suppliers. Snapshot files are stored in `snapshots/02_BRONZE/SNAPSHOT/` and target the developer default schema in developer mode and BRONZE in layer mode.
 5. **SILVER** contains business logic as tables: active orders for the current calendar month and completed sales.
 6. **GOLD** contains Tableau-facing views selecting from the corresponding SILVER tables.
 
