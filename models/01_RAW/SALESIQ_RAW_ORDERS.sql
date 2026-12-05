@@ -1,25 +1,5 @@
--- SALESIQ RAW LOAD: ORDERS
--- Reference/manual SQL equivalent. Scheduled ingestion uses the salesiq_load_raw_data dbt macro.
--- The dbt target selects DEV/TEST/PROD; DBT_SCHEMA_MODE selects RAW or the developer schema.
--- Run docs/snowflake_setup.sql once per account/environment before the first load.
--- This script loads both direct_data and history_data files for orders.
+{{ config(materialized='salesiq_raw_copy', salesiq_entity='orders', tags=['raw','orders']) }}
 
-CREATE TABLE IF NOT EXISTS SALESIQ_RAW_ORDERS (
-    PAYLOAD          VARIANT,
-    SOURCE_FILENAME  VARCHAR,
-    LOADED_AT        TIMESTAMP_NTZ
-);
-
-COPY INTO SALESIQ_RAW_ORDERS
-    (PAYLOAD, SOURCE_FILENAME, LOADED_AT)
-FROM (
-    SELECT
-        $1,
-        METADATA$FILENAME,
-        CURRENT_TIMESTAMP()::TIMESTAMP_NTZ
-    FROM @RAW.SALESIQ_S3_EXT_STAGE
-)
-PATTERN = '(?i).*(direct_data|history_data)/orders/[0-9]{4}/[0-9]{2}/[0-9]{2}/[^/]+[.]json'
-FILE_FORMAT = (FORMAT_NAME = 'RAW.SALESIQ_JSON_FORMAT')
-ON_ERROR = 'ABORT_STATEMENT'
-FORCE = FALSE;
+-- This dbt model uses the salesiq_raw_copy materialization.
+-- It creates the physical RAW table and executes COPY INTO from the shared S3 stage.
+-- Select it with: dbt run --select SALESIQ_RAW_ORDERS

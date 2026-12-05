@@ -1,17 +1,19 @@
 {{ config(materialized='table', tags=['silver','shipping']) }}
-
-SELECT
-    PAYLOAD:shipment_id::varchar AS SHIPMENT_ID,
-    PAYLOAD:order_id::varchar AS ORDER_ID,
-    PAYLOAD:carrier::varchar AS CARRIER,
-    try_to_date(PAYLOAD:ship_date::varchar) AS SHIP_DATE,
-    try_to_date(PAYLOAD:delivery_date::varchar) AS DELIVERY_DATE,
-    PAYLOAD:shipping_status::varchar AS SHIPPING_STATUS,
-    LOADED_AT,
-    SOURCE_FILENAME
-FROM {{ ref('SALESIQ_BRONZE_SHIPPING') }}
-WHERE PAYLOAD:shipment_id IS NOT NULL
-QUALIFY ROW_NUMBER() OVER (
-    PARTITION BY PAYLOAD:shipment_id::varchar
-    ORDER BY LOADED_AT desc, SOURCE_FILENAME desc
-) = 1
+WITH SOURCE_ROWS AS (
+    SELECT F.VALUE AS ROW_DATA, B.LOADED_AT, B.SOURCE_FILENAME
+    FROM {{ ref('SALESIQ_BRONZE_SHIPPING') }} B,
+         {{ salesiq_flatten_payload('B.PAYLOAD') }} F
+), EXTRACTED AS (
+    SELECT
+        {{ salesiq_json_value('ROW_DATA', ['SHIPMENT_ID','SHIPPING_ID','SHIPMENTID','ID']) }} AS SHIPMENT_ID,
+        {{ salesiq_json_value('ROW_DATA', ['ORDER_ID','ORDERID']) }} AS ORDER_ID,
+        {{ salesiq_json_value('ROW_DATA', ['CARRIER','SHIPPING_PARTNER','COURIER']) }} AS CARRIER,
+        TRY_TO_DATE({{ salesiq_json_value('ROW_DATA', ['SHIP_DATE','SHIPPING_DATE','DISPATCH_DATE']) }}) AS SHIP_DATE,
+        TRY_TO_DATE({{ salesiq_json_value('ROW_DATA', ['DELIVERY_DATE','DELIVERED_DATE']) }}) AS DELIVERY_DATE,
+        {{ salesiq_json_value('ROW_DATA', ['SHIPPING_STATUS','SHIPMENT_STATUS','STATUS']) }} AS SHIPPING_STATUS,
+        LOADED_AT, SOURCE_FILENAME
+    FROM SOURCE_ROWS
+)
+SELECT * FROM EXTRACTED
+WHERE SHIPMENT_ID IS NOT NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY SHIPMENT_ID ORDER BY LOADED_AT DESC, SOURCE_FILENAME DESC) = 1

@@ -1,14 +1,16 @@
 {{ config(materialized='table', tags=['silver','suppliers']) }}
-
-SELECT
-    PAYLOAD:supplier_id::varchar AS SUPPLIER_ID,
-    PAYLOAD:supplier_name::varchar AS SUPPLIER_NAME,
-    PAYLOAD:country::varchar AS COUNTRY,
-    LOADED_AT,
-    SOURCE_FILENAME
-FROM {{ ref('SALESIQ_BRONZE_SUPPLIERS') }}
-WHERE PAYLOAD:supplier_id IS NOT NULL
-QUALIFY ROW_NUMBER() OVER (
-    PARTITION BY PAYLOAD:supplier_id::varchar
-    ORDER BY LOADED_AT desc, SOURCE_FILENAME desc
-) = 1
+WITH SOURCE_ROWS AS (
+    SELECT F.VALUE AS ROW_DATA, B.LOADED_AT, B.SOURCE_FILENAME
+    FROM {{ ref('SALESIQ_BRONZE_SUPPLIERS') }} B,
+         {{ salesiq_flatten_payload('B.PAYLOAD') }} F
+), EXTRACTED AS (
+    SELECT
+        {{ salesiq_json_value('ROW_DATA', ['SUPPLIER_ID','SUPPLIERID','ID']) }} AS SUPPLIER_ID,
+        {{ salesiq_json_value('ROW_DATA', ['SUPPLIER_NAME','SUPPLIERNAME','NAME']) }} AS SUPPLIER_NAME,
+        {{ salesiq_json_value('ROW_DATA', ['COUNTRY']) }} AS COUNTRY,
+        LOADED_AT, SOURCE_FILENAME
+    FROM SOURCE_ROWS
+)
+SELECT * FROM EXTRACTED
+WHERE SUPPLIER_ID IS NOT NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY SUPPLIER_ID ORDER BY LOADED_AT DESC, SOURCE_FILENAME DESC) = 1

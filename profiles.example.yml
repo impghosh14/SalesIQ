@@ -9,7 +9,7 @@ salesiq:
       role: "{{ env_var('SNOWFLAKE_ROLE_DEV', 'SALESIQ_DEV_DBT_ROLE') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE_DEV') }}"
       database: SALESIQ_DEV_DB
-      schema: "{{ env_var('DBT_DEFAULT_SCHEMA', env_var('DBT_USER_SCHEMA', 'PGHOSH')) }}"
+      schema: "{{ env_var('DBT_USER_SCHEMA') }}"
       threads: 4
       client_session_keep_alive: false
     test:
@@ -20,7 +20,7 @@ salesiq:
       role: "{{ env_var('SNOWFLAKE_ROLE_TEST', 'SALESIQ_TEST_DBT_ROLE') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE_TEST') }}"
       database: SALESIQ_TEST_DB
-      schema: "{{ env_var('DBT_DEFAULT_SCHEMA', env_var('DBT_USER_SCHEMA', 'PGHOSH')) }}"
+      schema: "{{ env_var('DBT_USER_SCHEMA') }}"
       threads: 4
       client_session_keep_alive: false
     prod:
@@ -31,6 +31,6 @@ salesiq:
       role: "{{ env_var('SNOWFLAKE_ROLE_PROD', 'SALESIQ_PROD_DBT_ROLE') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE_PROD') }}"
       database: SALESIQ_PROD_DB
-      schema: "{{ env_var('DBT_DEFAULT_SCHEMA', env_var('DBT_USER_SCHEMA', 'PGHOSH')) }}"
+      schema: "{{ env_var('DBT_USER_SCHEMA') }}"
       threads: 4
       client_session_keep_alive: false

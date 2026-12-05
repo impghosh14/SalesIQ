@@ -15,16 +15,18 @@ clean-targets: ["target", "dbt_packages", "logs"]
 models:
   salesiq:
     01_RAW:
-      +enabled: false  # Standalone COPY INTO scripts; execute in Snowflake, not with dbt run.
+      +schema: RAW
+      +materialized: salesiq_raw_copy
+      +tags: [raw, ingestion, salesiq]
     02_BRONZE:
       +schema: BRONZE
       +materialized: table
-      +tags: [bronze]
+      +tags: [bronze, salesiq]
     03_SILVER:
       +schema: SILVER
       +materialized: table
-      +tags: [silver]
+      +tags: [silver, salesiq]
     04_GOLD:
       +schema: GOLD
       +materialized: view
-      +tags: [gold]
+      +tags: [gold, salesiq]

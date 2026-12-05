@@ -1,19 +1,17 @@
-# S3 ingestion and RAW SQL scripts
+# S3 ingestion and RAW dbt models
 
 ## S3 object layout
 
-The unchanged Python uploader writes JSON files using this object-key layout:
+The existing Python uploader writes JSON files using this object-key layout:
 
 ```text
 s3://<bucket>/direct_data/<entity>/YYYY/MM/DD/<file>.json
 s3://<bucket>/history_data/<entity>/YYYY/MM/DD/<file>.json
 ```
 
-Entity folders are `customers`, `orders`, `products`, `shipping`, and `suppliers`.
+Entity folders are `customers`, `orders`, `products`, `shipping`, and `suppliers`. The Python uploader is unchanged in this revision.
 
-## Dedicated RAW loading files
-
-The executable, entity-specific Snowflake SQL files are located in the dbt project under `models/01_RAW/`:
+## Enabled RAW dbt models
 
 ```text
 models/01_RAW/
@@ -24,22 +22,14 @@ models/01_RAW/
   SALESIQ_RAW_SUPPLIERS.sql
 ```
 
-Each file creates its physical `SALESIQ_RAW_<ENTITY>` table in the **current Snowflake schema** and executes one dedicated `COPY INTO` command. The source stage and JSON file format are referenced from the `RAW` schema in the current database. Each pattern matches both `direct_data` and `history_data` for that entity.
+Each file is a dbt model configured with the `salesiq_raw_copy` custom materialization. When selected, it creates the physical `SALESIQ_RAW_<ENTITY>` table if needed and executes one dedicated `COPY INTO` statement. The stage and JSON file format remain shared objects in the selected environment database's `RAW` schema.
 
-These files are standalone Snowflake SQL, not dbt models. `models/01_RAW` is disabled for dbt model execution in `dbt_project.yml`, so `dbt run`/`dbt build` will not try to wrap a COPY command in CREATE TABLE/VIEW. Open the required SQL file in a Snowflake worksheet and execute it with the intended database and schema selected in the worksheet context.
+## One-time setup versus daily loading
 
-## One-time setup versus repeatable loading
+Run `docs/snowflake_setup.sql` once per account/environment after replacing its placeholders. It creates/reuses the storage integration, environment RAW schemas, external stage and JSON file format. Configure the AWS IAM trust and S3 read policy using `docs/aws_iam_setup.md`. The S3 integration setup is not repeated for each entity or daily job.
 
-Run `docs/snowflake_setup.sql` once after replacing `<AWS_ACCOUNT_ID>`, `<SALESIQ_SNOWFLAKE_ROLE>`, and `<SALESIQ_BUCKET>`. It creates/reuses the account-level storage integration, environment RAW schemas, and one external stage plus JSON file format per environment database. Configure the AWS IAM trust and S3 read policy using `docs/aws_iam_setup.md`.
-
-After setup, execute the relevant entity SQL file whenever new S3 files arrive. `FORCE = FALSE` respects Snowflake load history; already loaded files are skipped.
+Daily loading is part of dbt model execution. Use `dbt run --select SALESIQ_RAW_CUSTOMERS` for one entity, or `dbt build` for the complete DAG. `FORCE=FALSE` honors Snowflake's file load history. Use unique object names for each new delivery; overwriting an already-loaded S3 key is not guaranteed to be reloaded.
 
 ## Database and schema selection
 
-The RAW SQL files intentionally contain no `USE DATABASE`, `USE SCHEMA`, or hard-coded environment database. The active Snowflake session context determines the destination:
-
-- Select the DEV database for DEV loads, TEST database for TEST/QA loads, or PROD database for PROD loads.
-- Select your personal default schema when running manually as an individual developer.
-- Select `RAW` when running an environment-level scheduled ingestion process.
-
-The scripts therefore work across environments and schema modes without editing their SQL. The `RAW` stage and file format are shared per environment database.
+The selected dbt Cloud environment/target selects the environment database. In developer mode, the target schema comes from each developer's own dbt Cloud personal credentials (or local `DBT_USER_SCHEMA`). In scheduled layer mode, `DBT_SCHEMA_MODE=layer` routes models to RAW, BRONZE, SILVER and GOLD. No model SQL contains `USE DATABASE`, `USE SCHEMA`, or a hardcoded developer schema.

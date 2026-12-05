@@ -1,16 +1,18 @@
 {{ config(materialized='table', tags=['silver','customers']) }}
-
-SELECT
-    PAYLOAD:customer_id::varchar AS CUSTOMER_ID,
-    PAYLOAD:customer_name::varchar AS CUSTOMER_NAME,
-    PAYLOAD:email::varchar AS EMAIL,
-    PAYLOAD:city::varchar AS CITY,
-    PAYLOAD:country::varchar AS COUNTRY,
-    LOADED_AT,
-    SOURCE_FILENAME
-FROM {{ ref('SALESIQ_BRONZE_CUSTOMERS') }}
-WHERE PAYLOAD:customer_id IS NOT NULL
-QUALIFY ROW_NUMBER() OVER (
-    PARTITION BY PAYLOAD:customer_id::varchar
-    ORDER BY LOADED_AT desc, SOURCE_FILENAME desc
-) = 1
+WITH SOURCE_ROWS AS (
+    SELECT F.VALUE AS ROW_DATA, B.LOADED_AT, B.SOURCE_FILENAME
+    FROM {{ ref('SALESIQ_BRONZE_CUSTOMERS') }} B,
+         {{ salesiq_flatten_payload('B.PAYLOAD') }} F
+), EXTRACTED AS (
+    SELECT
+        {{ salesiq_json_value('ROW_DATA', ['CUSTOMER_ID','CUSTOMERID','ID']) }} AS CUSTOMER_ID,
+        {{ salesiq_json_value('ROW_DATA', ['CUSTOMER_NAME','CUSTOMERNAME','NAME','FULL_NAME']) }} AS CUSTOMER_NAME,
+        {{ salesiq_json_value('ROW_DATA', ['EMAIL','EMAIL_ADDRESS']) }} AS EMAIL,
+        {{ salesiq_json_value('ROW_DATA', ['CITY']) }} AS CITY,
+        {{ salesiq_json_value('ROW_DATA', ['COUNTRY']) }} AS COUNTRY,
+        LOADED_AT, SOURCE_FILENAME
+    FROM SOURCE_ROWS
+)
+SELECT * FROM EXTRACTED
+WHERE CUSTOMER_ID IS NOT NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY CUSTOMER_ID ORDER BY LOADED_AT DESC, SOURCE_FILENAME DESC) = 1

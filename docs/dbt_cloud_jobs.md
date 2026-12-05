@@ -1,58 +1,73 @@
-# dbt environments, developer schemas, and scheduled ingestion jobs
+# dbt Cloud orchestration — SalesIQ
 
-Each dbt target selects its environment database, role, and warehouse:
+## Model execution design
 
-| Environment | Target | Database | Role |
+RAW is now a set of real dbt model nodes backed by a custom Snowflake materialization (`salesiq_raw_copy`). Selecting a RAW model creates its physical table if needed and runs `COPY INTO` from the shared external stage. RAW is no longer disabled or a manual-only SQL folder. Bronze models use `ref()` to RAW models, so dbt understands the dependency graph.
+
+## Developer runs
+
+Set `DBT_SCHEMA_MODE=developer`. dbt uses the schema in the active developer credentials (`target.schema`) for every layer. Each developer should have their own dbt Cloud personal development credentials / connection schema. Do not hardcode a person's schema in project files. For local CLI, set `DBT_USER_SCHEMA` in the local environment and use the appropriate target.
+
+The RAW materialization creates the developer schema if it does not exist. The Snowflake role must have `USAGE` on the database and `CREATE SCHEMA` on the database, plus required object privileges.
+
+Examples (dbt Cloud command):
+
+```bash
+dbt run --select SALESIQ_RAW_CUSTOMERS
+dbt build --select SALESIQ_RAW_CUSTOMERS+
+dbt build
+```
+
+The first command ingests only the customer entity. The second runs customer RAW plus all downstream dependencies selected by the graph. The third runs the complete project. If you select a downstream model alone, its upstream tables must already exist; use `+MODEL` to include parents or `MODEL+` to include descendants.
+
+## Scheduled jobs (DEV / TEST / PROD)
+
+Create one dbt Cloud deployment environment and one scheduled job per environment. Select the matching Snowflake connection/credentials so the target database is correct. Set `DBT_SCHEMA_MODE=layer` in each deployment environment. Do not set a developer-specific default schema in deployment mode. The schema routing macro sends each model to its folder schema: RAW, BRONZE, SILVER, GOLD.
+
+| Job | dbt Cloud deployment environment | Snowflake database | Role / warehouse |
 |---|---|---|---|
-| DEV | `dev` | `SALESIQ_DEV_DB` | `SALESIQ_DEV_DBT_ROLE` |
-| TEST / QA | `test` | `SALESIQ_TEST_DB` | `SALESIQ_TEST_DBT_ROLE` |
-| PROD | `prod` | `SALESIQ_PROD_DB` | `SALESIQ_PROD_DBT_ROLE` |
+| SalesIQ DEV Daily | DEV | `SALESIQ_DEV_DB` | DEV deployment role and warehouse |
+| SalesIQ TEST Daily | TEST | `SALESIQ_TEST_DB` | TEST deployment role and warehouse |
+| SalesIQ PROD Daily | PROD | `SALESIQ_PROD_DB` | PROD deployment role and warehouse |
 
-Keep the existing environment-specific warehouse configured for each target.
-
-## One-time prerequisites
-
-Run `docs/snowflake_setup.sql` once per account/environment after configuring the AWS IAM trust relationship and `SALESIQ_S3_INT`. It creates the shared `RAW` schema, external stage, and JSON file format in each environment database. The stage and file format names are `SALESIQ_S3_EXT_STAGE` and `SALESIQ_JSON_FORMAT`.
-
-The execution role must have permission to use the storage integration, stage, and file format, and to create/insert into tables in the destination schema. The destination schema must already exist.
-
-## Developer / dbt Studio execution
-
-For an individual developer, set `DBT_SCHEMA_MODE=developer` (the default) and set `DBT_USER_SCHEMA` to their personal schema, e.g. `DBT_PGHOSH`. The dbt profile target selects the environment database. Run RAW ingestion through the macro, not by selecting the disabled `01_RAW` SQL files as dbt models:
+Use this command in each job:
 
 ```bash
-dbt run-operation salesiq_load_raw_data --target dev --args '{"entity":"customers"}'
-dbt build --target dev --select SALESIQ_BRONZE_CUSTOMERS+
+dbt build
 ```
 
-Omit `--args` or use `{"entity":"all"}` to load all five entities. In developer mode, RAW tables are created in the profile's personal schema and the source definitions read from that same schema. The stage and file format are still read from the database's shared `RAW` schema.
+The dbt DAG guarantees RAW ingestion runs before BRONZE, then SILVER, then GOLD. Tests run as part of `dbt build`; a failed RAW operation or test fails the job. Schedule the jobs at the required daily time. Promote changes to TEST and PROD only after DEV validation.
 
-## Scheduled deployment jobs
+## Required Snowflake grants
 
-For each dbt Cloud deployment environment, configure:
+Run as an administrator and substitute the actual roles. For developer schemas, allow schema creation in the database (or pre-create personal schemas through an admin provisioning process):
 
-```text
-DBT_SCHEMA_MODE=layer
-DBT_DEFAULT_SCHEMA=RAW
+```sql
+GRANT USAGE ON DATABASE SALESIQ_DEV_DB TO ROLE SALESIQ_DEV_DEVELOPER;
+GRANT CREATE SCHEMA ON DATABASE SALESIQ_DEV_DB TO ROLE SALESIQ_DEV_DEVELOPER;
+GRANT USAGE ON INTEGRATION SALESIQ_S3_INT TO ROLE SALESIQ_DEV_DEVELOPER;
+GRANT USAGE ON SCHEMA SALESIQ_DEV_DB.RAW TO ROLE SALESIQ_DEV_DEVELOPER;
+GRANT USAGE ON STAGE SALESIQ_DEV_DB.RAW.SALESIQ_S3_EXT_STAGE TO ROLE SALESIQ_DEV_DEVELOPER;
+GRANT USAGE ON FILE FORMAT SALESIQ_DEV_DB.RAW.SALESIQ_JSON_FORMAT TO ROLE SALESIQ_DEV_DEVELOPER;
 ```
 
-The selected dbt target still chooses DEV, TEST, or PROD database. The ingestion macro writes RAW tables to `<target.database>.RAW`; BRONZE, SILVER, and GOLD models are routed to their respective layer schemas by `generate_schema_name.sql`.
+For scheduled jobs, grant equivalent database/schema privileges to the deployment role in each environment. The scheduled role needs CREATE TABLE in RAW/BRONZE/SILVER and CREATE VIEW in GOLD, plus SELECT/INSERT/ownership privileges needed for dbt table replacement and tests. Existing S3 integration, IAM role, stage and file format are reused; do not recreate them per job.
 
-Create a dbt Cloud job with the following commands, in this exact order:
+## Individual RAW model selection
 
 ```bash
-dbt run-operation salesiq_load_raw_data --target dev
-dbt build --target dev
+dbt run --select SALESIQ_RAW_CUSTOMERS
+dbt run --select SALESIQ_RAW_ORDERS
+dbt run --select SALESIQ_RAW_PRODUCTS
+dbt run --select SALESIQ_RAW_SHIPPING
+dbt run --select SALESIQ_RAW_SUPPLIERS
 ```
 
-Use `--target test` in the TEST/QA job and `--target prod` in the PROD job. Configure the job's schedule (for example, daily) in dbt Cloud. The first command creates the RAW entity tables if needed and runs `COPY INTO` for customers, orders, products, shipping, and suppliers. The second command builds the enabled dbt models after ingestion completes.
+Legacy `dbt run-operation salesiq_load_raw_data` remains supported for one entity or all entities:
 
-The macro uses `FORCE = FALSE`, so Snowflake's COPY load history prevents already-loaded files from being loaded again. Newly arrived files are picked up on subsequent scheduled runs. A failed COPY uses `ON_ERROR = 'ABORT_STATEMENT'`, so the job fails rather than silently proceeding with a partial file load; investigate the error and rerun after correcting it.
+```bash
+dbt run-operation salesiq_load_raw_data --args '{"entity":"customers"}'
+dbt run-operation salesiq_load_raw_data
+```
 
-## RAW SQL files
-
-`models/01_RAW/SALESIQ_RAW_<ENTITY>.sql` are retained as standalone reference/manual SQL equivalents. The folder remains disabled for dbt model execution because `COPY INTO` is an ingestion command, not a dbt table model. Automated jobs must call `salesiq_load_raw_data` using `dbt run-operation`.
-
-## Promotion
-
-Validate DEV, then TEST/QA, then PROD. Promote the same approved commit through environments, protect the production branch, and require approval for production deployment.
+Prefer dbt model selection and `dbt build` for scheduled pipelines because those operations participate in the dbt DAG and test lifecycle.

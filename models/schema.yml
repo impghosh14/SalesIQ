@@ -1,5 +1,25 @@
 version: 2
 models:
+  - name: SALESIQ_RAW_CUSTOMERS
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+  - name: SALESIQ_RAW_ORDERS
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+  - name: SALESIQ_RAW_PRODUCTS
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+  - name: SALESIQ_RAW_SHIPPING
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
+  - name: SALESIQ_RAW_SUPPLIERS
+    columns:
+      - name: PAYLOAD
+        tests: [not_null]
   - name: SALESIQ_SILVER_CUSTOMERS
     columns:
       - name: CUSTOMER_ID
