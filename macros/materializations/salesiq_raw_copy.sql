@@ -16,7 +16,7 @@
                 )
             {% endcall %}
         {% endif %}
-        {% call statement('copy_raw_files') %}
+        {% call statement('main') %}
             {{ salesiq_raw_copy_sql(target_relation, entity_name) }}
         {% endcall %}
     {% endif %}
