@@ -64,3 +64,7 @@ Use separate dbt Cloud deployment environments for DEV, TEST and PROD, each with
 ### dbt Fusion 2.x compatibility
 
 RAW model entity routing is stored under the supported `config.meta` dictionary (`meta={'salesiq_entity': '<entity>'}`) and read by the custom materialization with `config.meta_get('salesiq_entity')`. Do not define `salesiq_entity` as a top-level dbt config key; Fusion 2.x treats unknown top-level config keys as unused/invalid configuration.
+
+## dbt environment and schema routing
+
+See [dbt Cloud environments, schema routing and orchestration](docs/dbt_cloud_jobs.md) for the required `DBT_SCHEMA_MODE` settings and DEV/TEST/PROD database configuration.
