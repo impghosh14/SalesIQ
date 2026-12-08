@@ -44,7 +44,7 @@ These status values are explicit starter business rules. If the source system us
 
 ## First run
 
-Reuse the existing Snowflake storage integration, stage and JSON file format. No AWS/IAM changes are part of this revision. Configure dbt Cloud developer credentials with the developer's own default schema and set `DBT_SCHEMA_MODE=developer`. Then run:
+Reuse the existing Snowflake storage integration, stage and JSON file format. No AWS/IAM changes are part of this revision. Configure dbt Cloud developer credentials with the developer's own default schema and set `DBT_SCHEMA_MODE=developer` using the Studio personal override for that existing variable (do not create a duplicate project variable). Then run:
 
 ```bash
 dbt deps

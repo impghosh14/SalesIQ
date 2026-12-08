@@ -47,19 +47,26 @@ The `DIM` and `FACT` folders are organizational folders; they do not create sepa
 
 ### dbt Studio / development credentials
 
-Set this environment variable in the dbt Cloud **Development environment**:
+Studio must use:
 
 ```text
 DBT_SCHEMA_MODE=developer
 ```
 
-In dbt Studio, configure your personal Snowflake development credentials so that:
-- Database is `SALESIQ_DEV_DB` (or the database you intentionally use for development).
-- Schema is your own schema, e.g. `DBT_PGHOSH`.
+If `DBT_SCHEMA_MODE` already exists at the project or account level, **do not create a second variable**. Set a personal override for the existing variable:
 
-The custom schema macro will route every model and snapshot to that personal schema, regardless of the model's layer folder. This keeps Studio work isolated from the shared layer schemas.
+1. In dbt, open your account menu and select **Account settings**.
+2. Under **Your profile**, open **Credentials** and select this dbt project.
+3. Find **Environment variables**, choose **Edit**, and set the personal value `DBT_SCHEMA_MODE` to `developer`.
+4. Save the change, then restart/refresh the Studio IDE so the new value is loaded.
 
-For local dbt CLI, also set `DBT_USER_SCHEMA` in `.env` and use the matching value in `profiles.yml`. `DBT_USER_SCHEMA` is only the local profile's schema value; `DBT_SCHEMA_MODE` controls routing.
+Also configure your personal Snowflake development credentials:
+- Database: `SALESIQ_DEV_DB` (or the development database you intentionally use).
+- Schema: your own default schema, e.g. `DBT_PGHOSH`.
+
+In developer mode, every model and snapshot is routed to that personal `target.schema`, regardless of its layer folder. This keeps Studio runs isolated from the shared RAW/BRONZE/SILVER/GOLD schemas.
+
+For local dbt CLI, set `DBT_SCHEMA_MODE=developer` and `DBT_USER_SCHEMA` in your local `.env`, and use the matching `DBT_USER_SCHEMA` value in `profiles.yml`. `DBT_USER_SCHEMA` supplies the local profile schema; `DBT_SCHEMA_MODE` controls routing.
 
 ### DEV deployment environment
 
@@ -182,6 +189,7 @@ If all models are still created in one default schema:
 4. Check whether a job-level environment variable overrides the environment-level value.
 5. Confirm the job is using the latest Git commit containing `macros/generate_schema_name.sql` and `macros/salesiq_schema_mode.sql`.
 6. Confirm model folders still have their `+schema` settings in `dbt_project.yml`.
+7. The `generate_schema_name` macro has a narrow exception for Fusion's internal `inline` component. It uses the active target schema because it is not a persisted layer model; all actual project models still require an explicit layer `+schema`.
 
 If a layer schema does not exist, confirm the deployment role has permission to create it. dbt's model materializations and the custom RAW materialization create their target schemas as needed, subject to Snowflake grants.
 
