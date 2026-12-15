@@ -22,7 +22,7 @@ FORCE = FALSE
 
 {# Individual or all-entity manual invocation from dbt Cloud; no worksheet SQL required. #}
 {% macro salesiq_load_raw_data(entity='all') %}
-    {%- set schema_mode = env_var('DBT_SCHEMA_MODE', 'developer') | lower | trim -%}
+    {%- set schema_mode = salesiq_schema_mode() -%}
     {%- if schema_mode == 'layer' -%}
         {%- set destination_schema = 'RAW' -%}
     {%- else -%}

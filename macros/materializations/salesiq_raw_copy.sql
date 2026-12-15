@@ -1,6 +1,6 @@
 {% materialization salesiq_raw_copy, adapter='snowflake' %}
     {%- set target_relation = this.incorporate(type='table') -%}
-    {%- set entity_name = config.get('salesiq_entity') -%}
+    {%- set entity_name = config.meta_get('salesiq_entity') -%}
     {% if entity_name is none %}
         {{ exceptions.raise_compiler_error("salesiq_entity must be configured for RAW model " ~ this.identifier) }}
     {% endif %}
