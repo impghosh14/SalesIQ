@@ -8,7 +8,7 @@ SELECT
     ROW_DATA AS PAYLOAD,
     {{ salesiq_json_value('ROW_DATA', ['ORDER_ID','ORDERID','ID']) }} AS ORDER_ID,
     {{ salesiq_json_value('ROW_DATA', ['CUSTOMER_ID','CUSTOMERID']) }} AS CUSTOMER_ID,
-   {{ salesiq_json_date('ROW_DATA', ['ORDER_DATE','Order_Date','Order_Date','ORDERDATE','DATE','CREATED_DATE','ORDER_CREATED_DATE']) }} AS ORDER_DATE,
+  {{ salesiq_json_date('ROW_DATA', ['Order_Date','ORDER_DATE','order_date','ORDERDATE','DATE','CREATED_DATE','ORDER_CREATED_DATE']) }} AS ORDER_DATE,
    TRY_TO_DECIMAL({{ salesiq_json_value('ROW_DATA', ['ORDER_AMOUNT','TOTAL_AMOUNT','Total_Amount_INR','AMOUNT','TOTAL','GRAND_TOTAL']) }}, 18, 2) AS ORDER_AMOUNT,
  {{ salesiq_json_value('ROW_DATA', ['ORDER_STATUS','STATUS']) }} AS ORDER_STATUS,
     SOURCE_FILENAME, LOADED_AT
