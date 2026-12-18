@@ -14,7 +14,6 @@ SELECT
     LEFT(ROW_DATA:"Order_Date"::VARCHAR, 10),
     'DD-MM-YYYY'
 ) AS ORDER_DATE,*/
-
     TRY_TO_DECIMAL({{ salesiq_json_value('ROW_DATA', ['ORDER_AMOUNT','TOTAL_AMOUNT','Total_Amount_INR','AMOUNT','TOTAL','GRAND_TOTAL']) }}, 18, 2) AS ORDER_AMOUNT,
    /*TRY_TO_DECIMAL(
     ROW_DATA:"Total_Amount_INR"::VARCHAR,
