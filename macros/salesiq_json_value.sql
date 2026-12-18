@@ -11,25 +11,25 @@
 {%- endmacro %}
 
 {% macro salesiq_json_date(payload_expr, keys) -%}
-    {%- set raw_date = salesiq_json_value(payload_expr, keys) -%}
-
-    COALESCE(
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), '')),
-        TO_DATE(TRY_TO_TIMESTAMP_NTZ(NULLIF(TRIM({{ raw_date }}::STRING), ''))),
-        TO_DATE(TRY_TO_TIMESTAMP_TZ(NULLIF(TRIM({{ raw_date }}::STRING), ''))),
-        TO_DATE(TRY_TO_TIMESTAMP_NTZ(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'YYYY-MM-DD HH24:MI:SS')),
-        TO_DATE(TRY_TO_TIMESTAMP_NTZ(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'DD-MM-YYYY HH24:MI:SS')),
-        TO_DATE(TRY_TO_TIMESTAMP_NTZ(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'DD/MM/YYYY HH24:MI:SS')),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'YYYY-MM-DD'),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'DD-MM-YYYY'),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'MM/DD/YYYY'),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'DD/MM/YYYY'),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'YYYY/MM/DD'),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'YYYYMMDD'),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'DD-MON-YYYY'),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'MM-DD-YYYY'),
-        TRY_TO_DATE(NULLIF(TRIM({{ raw_date }}::STRING), ''), 'DD.MM.YYYY')
-    )
+{%- set raw_date = salesiq_json_value(payload_expr, keys) -%}
+COALESCE(
+    TRY_TO_DATE({{ raw_date }}),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }})),
+    TO_DATE(TRY_TO_TIMESTAMP_TZ({{ raw_date }})),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }}, 'YYYY-MM-DD HH24:MI:SS')),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }}, 'DD-MM-YYYY HH24:MI:SS')),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }}, 'DD/MM/YYYY HH24:MI:SS')),
+    TO_DATE(TRY_TO_TIMESTAMP_NTZ({{ raw_date }}, 'MM/DD/YYYY HH12:MI:SS AM')),
+    TRY_TO_DATE({{ raw_date }}, 'YYYY-MM-DD'),
+    TRY_TO_DATE({{ raw_date }}, 'DD-MM-YYYY'),
+    TRY_TO_DATE({{ raw_date }}, 'MM/DD/YYYY'),
+    TRY_TO_DATE({{ raw_date }}, 'DD/MM/YYYY'),
+    TRY_TO_DATE({{ raw_date }}, 'YYYY/MM/DD'),
+    TRY_TO_DATE({{ raw_date }}, 'YYYYMMDD'),
+    TRY_TO_DATE({{ raw_date }}, 'DD-MON-YYYY'),
+    TRY_TO_DATE({{ raw_date }}, 'MM-DD-YYYY'),
+    TRY_TO_DATE({{ raw_date }}, 'DD.MM.YYYY')
+)
 {%- endmacro %}
 
 {# Normalize a top-level JSON object or array into one row per object. #}
