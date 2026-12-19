@@ -9,7 +9,6 @@ SELECT
     {{ salesiq_json_value('ROW_DATA', ['PRODUCT_ID','PRODUCTID','ID']) }} AS PRODUCT_ID,
     {{ salesiq_json_value('ROW_DATA', ['PRODUCT_NAME','PRODUCTNAME','NAME']) }} AS PRODUCT_NAME,
     {{ salesiq_json_value('ROW_DATA', ['CATEGORY','CATAGORY','PRODUCT_CATEGORY']) }} AS CATEGORY,
-    {{ salesiq_json_value('ROW_DATA', ['SUB_CATEGORY','SUBCATEGORY','SUB_CATAGORY']) }} AS SUB_CATEGORY,
-    TRY_TO_DECIMAL({{ salesiq_json_value('ROW_DATA', ['UNIT_PRICE','SELLING_PRICE','ACTUAL_MRP','MRP','PRICE']) }}, 18, 2) AS UNIT_PRICE,
+    TRY_TO_DECIMAL({{ salesiq_json_value('ROW_DATA', ['UNIT_PRICE','Unit_Price_INR','Unit_Price_INR','SELLING_PRICE','ACTUAL_MRP','MRP','PRICE']) }}, 18, 2) AS UNIT_PRICE,
     SOURCE_FILENAME, LOADED_AT
 FROM SOURCE_ROWS
