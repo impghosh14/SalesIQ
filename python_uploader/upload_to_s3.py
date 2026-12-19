@@ -76,7 +76,7 @@ def convert_csv_to_ndjson(csv_path: Path, json_path: Path) -> int:
     """
     records_written = 0
 
-    with csv_path.open("r", encoding="utf-8-sig", newline="") as source:
+    with csv_path.open("r", encoding="cp1252", newline="") as source:
         reader = csv.DictReader(source)
 
         if not reader.fieldnames:
