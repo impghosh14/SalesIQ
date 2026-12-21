@@ -29,7 +29,7 @@ WITH SOURCE_DATA AS (
 
         SOURCE_FILENAME
 
-    FROM {{ source('SALESIQ_BRONZE_ORDERS') }}
+    FROM {{ source('salesiq_bronze', 'SALESIQ_BRONZE_ORDERS') }}
 
 ),
 
