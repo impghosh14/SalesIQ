@@ -1,0 +1,13 @@
+
+version: 2
+
+sources:
+  - name: salesiq_bronze
+    database: SALESIQ_DEV_DB
+    schema: BRONZE
+    tables:
+      - name: SALESIQ_BRONZE_ORDERS
+      - name: SALESIQ_BRONZE_CUSTOMERS
+      - name: SALESIQ_BRONZE_PRODUCTS
+      - name: SALESIQ_BRONZE_SHIPPING
+      - name: SALESIQ_BRONZE_SUPPLIERS
