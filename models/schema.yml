@@ -86,11 +86,4 @@ models:
     columns:
       - name: ORDER_ID
         tests: [not_null, unique]
-  - name: salesiq_bronze
-    database: SALESIQ_DEV_DB
-    schema: BRONZE
-
-    tables:
-      - name: SALESIQ_BRONZE_ORDERS
-      - name: SALESIQ_BRONZE_CUSTOMERS
-      - name: SALESIQ_BRONZE_PRODUCTS
+ 
