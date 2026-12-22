@@ -11,6 +11,11 @@ SELECT
     {{ salesiq_json_value('ROW_DATA', ['EMAIL','EMAIL_ADDRESS']) }} AS EMAIL,
     {{ salesiq_json_value('ROW_DATA', ['CITY']) }} AS CITY,
     {{ salesiq_json_value('ROW_DATA', ['COUNTRY']) }} AS COUNTRY,
+    {{ salesiq_json_value('ROW_DATA', ['PHONE','PHONE_NUMBER','MOBILE','MOBILE_NUMBER','CONTACT_NUMBER']) }} AS PHONE,
+    {{ salesiq_json_value('ROW_DATA', ['POSTAL_CODE','POSTCODE','ZIP_CODE','ZIPCODE','PIN_CODE','PINCODE']) }} AS POSTAL_CODE,
+    {{ salesiq_json_date('ROW_DATA', ['Signup_Date','SIGNUP_DATE','SIGNUPDATE','SIGN_UP_DATE','REGISTRATION_DATE','CREATED_DATE']) }} AS SIGNUP_DATE,
+    {{ salesiq_json_value('ROW_DATA', ['STATE','STATE_NAME']) }} AS STATE,
+    {{ salesiq_json_value('ROW_DATA', ['STATUS','CUSTOMER_STATUS','ACCOUNT_STATUS']) }} AS STATUS
     SOURCE_FILENAME, LOADED_AT
 FROM SOURCE_ROWS
 
