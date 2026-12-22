@@ -14,7 +14,20 @@ SELECT
     {{ salesiq_json_value('ROW_DATA', ['CITY']) }} AS CITY,
     {{ salesiq_json_value('ROW_DATA', ['STATE','STATE_NAME']) }} AS STATE,
     {{ salesiq_json_value('ROW_DATA', ['COUNTRY']) }} AS COUNTRY,
-    {{ salesiq_json_date('ROW_DATA', ['CONTRACT_START_DATE','CONTRACTSTARTDATE','START_DATE','CONTRACT_DATE']) }} AS CONTRACT_START_DATE,
+    COALESCE(
+    TRY_TO_TIMESTAMP_NTZ(
+        NULLIF(TRIM(ROW_DATA:"Contract_Start_Date"::VARCHAR), ''),
+        'YYYY-MM-DD HH24.MI.SS'
+    ),
+    TRY_TO_TIMESTAMP_NTZ(
+        NULLIF(TRIM(ROW_DATA:"Contract_Start_Date"::VARCHAR), ''),
+        'DD-MM-YYYY HH24.MI'
+    ),
+    TRY_TO_TIMESTAMP_NTZ(
+        NULLIF(TRIM(ROW_DATA:"Contract_Start_Date"::VARCHAR), ''),
+        'YYYY-MM-DD HH24:MI:SS'
+    )
+) AS CONTRACT_START_DATE,
     {{ salesiq_json_value('ROW_DATA', ['STATUS','SUPPLIER_STATUS','ACCOUNT_STATUS']) }} AS STATUS,
     SOURCE_FILENAME, LOADED_AT
 FROM SOURCE_ROWS
