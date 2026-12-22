@@ -25,7 +25,7 @@ COALESCE(
         'DD-MM-YYYY HH24.MI'
     )
 
-) AS SIGNUP_DATE
+) AS SIGNUP_DATE,
     {{ salesiq_json_value('ROW_DATA', ['STATE','STATE_NAME']) }} AS STATE,
     {{ salesiq_json_value('ROW_DATA', ['STATUS','CUSTOMER_STATUS','ACCOUNT_STATUS']) }} AS STATUS,
     SOURCE_FILENAME, LOADED_AT
