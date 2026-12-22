@@ -13,3 +13,5 @@ SELECT
     {{ salesiq_json_value('ROW_DATA', ['COUNTRY']) }} AS COUNTRY,
     SOURCE_FILENAME, LOADED_AT
 FROM SOURCE_ROWS
+
+
