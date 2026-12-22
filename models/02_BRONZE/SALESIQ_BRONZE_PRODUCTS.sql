@@ -31,8 +31,6 @@ SELECT
 ) AS CREATED_DATE,
      {{ salesiq_json_value('ROW_DATA', ['IS_TAXABLE','ISTAXABLE','TAXABLE','TAX_STATUS']) }} AS IS_TAXABLE,
     {{ salesiq_json_value('ROW_DATA', ['PRODUCT_TYPE','PRODUCTTYPE','TYPE','ITEM_TYPE']) }} AS PRODUCT_TYPE,
-    {{ salesiq_json_value('ROW_DATA', ['STATUS','PRODUCT_STATUS','ACTIVE_STATUS']) }} AS STATUS,
-  
-    
+    {{ salesiq_json_value('ROW_DATA', ['STATUS','PRODUCT_STATUS','ACTIVE_STATUS']) }} AS STATUS, 
     SOURCE_FILENAME, LOADED_AT
 FROM SOURCE_ROWS
