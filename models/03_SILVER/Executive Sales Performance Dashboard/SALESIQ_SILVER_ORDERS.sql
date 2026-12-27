@@ -7,26 +7,26 @@
 WITH SOURCE_DATA AS (
 
     SELECT
-        PAYLOAD:"Order_ID"::VARCHAR AS ORDER_ID,
+        Order_ID AS ORDER_ID,
 
-        PAYLOAD:"Customer_ID"::VARCHAR AS SOURCE_CUSTOMER_ID,
+        Customer_ID AS SOURCE_CUSTOMER_ID,
 
-        PAYLOAD:"Product_ID"::VARCHAR AS PRODUCT_ID,
+        Product_ID AS PRODUCT_ID,
 
-        PAYLOAD:"Order_Date"::VARCHAR AS ORDER_DATE_RAW,
+        Order_Date AS ORDER_DATE_RAW,
 
-        PAYLOAD:"Total_Amount_INR"::VARCHAR AS ORDER_AMOUNT_RAW,
+        Total_Amount_INR AS ORDER_AMOUNT_RAW,
 
-        PAYLOAD:"Order_Status"::VARCHAR AS ORDER_STATUS_RAW,
+       Order_Status AS ORDER_STATUS_RAW,
 
-        PAYLOAD:"Quantity"::VARCHAR AS ORDER_QUANTITY_RAW,
+        Quantity AS ORDER_QUANTITY_RAW,
 
-        PAYLOAD:"Payment_Method"::VARCHAR AS PAYMENT_METHOD,
+       Payment_Method AS PAYMENT_METHOD,
 
-        PAYLOAD:"Payment_Status"::VARCHAR AS PAYMENT_STATUS,
+       Payment_Status AS PAYMENT_STATUS,
 
         LOADED_AT,
-        
+
         SOURCE_FILENAME
 
     FROM {{ ref('SALESIQ_BRONZE_ORDERS') }}
