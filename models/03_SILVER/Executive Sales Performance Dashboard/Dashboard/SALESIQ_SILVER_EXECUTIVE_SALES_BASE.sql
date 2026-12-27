@@ -1,0 +1,90 @@
+
+{{ config(
+    materialized = 'table',
+    tags = ['silver', 'executive_sales', 'base']
+) }}
+
+WITH SALES_DATA AS (
+
+    SELECT
+        ORDER_ID,
+        SOURCE_CUSTOMER_ID,
+        CUSTOMER_ID,
+        PRODUCT_ID,
+        ORDER_TIMESTAMP,
+        ORDER_DATE,
+        ORDER_AMOUNT,
+        ORDER_STATUS,
+        ORDER_QUANTITY AS QUANTITY,
+        PAYMENT_METHOD,
+        PAYMENT_STATUS,
+        LOADED_AT,
+        SOURCE_FILENAME
+
+    FROM {{ ref('SALESIQ_SILVER_ORDERS') }}
+
+),
+
+CUSTOMER_DATA AS (
+
+    SELECT
+        CUSTOMER_ID,
+        CUSTOMER_NAME,
+        CITY,
+        STATE,
+        COUNTRY
+
+    FROM {{ ref('SALESIQ_DIM_CUSTOMERS') }}
+
+),
+
+PRODUCT_DATA AS (
+
+    SELECT
+        PRODUCT_ID,
+        PRODUCT_NAME,
+        CATEGORY
+
+    FROM {{ ref('SALESIQ_DIM_PRODUCTS') }}
+
+)
+
+SELECT
+    S.ORDER_ID,
+
+    S.SOURCE_CUSTOMER_ID,
+    S.CUSTOMER_ID,
+
+    C.CUSTOMER_NAME,
+    C.CITY,
+    C.STATE,
+    C.COUNTRY,
+
+    S.PRODUCT_ID,
+    P.PRODUCT_NAME,
+    P.CATEGORY,
+
+    S.ORDER_TIMESTAMP,
+    S.ORDER_DATE,
+
+    YEAR(S.ORDER_DATE) AS ORDER_YEAR,
+    QUARTER(S.ORDER_DATE) AS ORDER_QUARTER,
+    DATE_TRUNC('MONTH', S.ORDER_DATE)::DATE AS ORDER_MONTH,
+
+    S.ORDER_AMOUNT,
+    S.ORDER_STATUS,
+    S.QUANTITY,
+
+    S.PAYMENT_METHOD,
+    S.PAYMENT_STATUS,
+
+    S.LOADED_AT,
+    S.SOURCE_FILENAME
+
+FROM SALES_DATA S
+
+LEFT JOIN CUSTOMER_DATA C
+    ON S.CUSTOMER_ID = C.CUSTOMER_ID
+
+LEFT JOIN PRODUCT_DATA P
+    ON S.PRODUCT_ID = P.PRODUCT_ID
