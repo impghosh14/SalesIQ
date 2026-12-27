@@ -9,7 +9,7 @@ WITH SOURCE_DATA AS (
     SELECT
         PAYLOAD:"Order_ID"::VARCHAR AS ORDER_ID,
 
-        PAYLOAD:"Customer_ID"::VARCHAR AS CUSTOMER_ID,
+        PAYLOAD:"Customer_ID"::VARCHAR AS SOURCE_CUSTOMER_ID,
 
         PAYLOAD:"Product_ID"::VARCHAR AS PRODUCT_ID,
 
@@ -17,17 +17,13 @@ WITH SOURCE_DATA AS (
 
         PAYLOAD:"Total_Amount_INR"::VARCHAR AS ORDER_AMOUNT_RAW,
 
-        PAYLOAD:"Order_Status"::VARCHAR AS ORDER_STATUS,
+        PAYLOAD:"Order_Status"::VARCHAR AS ORDER_STATUS_RAW,
 
         PAYLOAD:"Quantity"::VARCHAR AS ORDER_QUANTITY_RAW,
 
         PAYLOAD:"Payment_Method"::VARCHAR AS PAYMENT_METHOD,
 
-        PAYLOAD:"Payment_Status"::VARCHAR AS PAYMENT_STATUS,
-
-        LOADED_AT,
-
-        SOURCE_FILENAME
+        PAYLOAD:"Payment_Status"::VARCHAR AS PAYMENT_STATUS
 
     FROM {{ ref('SALESIQ_BRONZE_ORDERS') }}
 
@@ -37,12 +33,27 @@ TRANSFORMED_DATA AS (
 
     SELECT
         ORDER_ID,
-        CUSTOMER_ID,
+
+        SOURCE_CUSTOMER_ID,
+
+        CASE
+            WHEN SOURCE_CUSTOMER_ID LIKE 'CU%'
+                 AND SOURCE_CUSTOMER_ID NOT LIKE 'CUS%'
+            THEN 'CUS' || SUBSTR(SOURCE_CUSTOMER_ID, 3)
+            ELSE SOURCE_CUSTOMER_ID
+        END AS CUSTOMER_ID,
+
         PRODUCT_ID,
 
-        TRY_TO_TIMESTAMP_NTZ(
-            ORDER_DATE_RAW,
-            'DD-MM-YYYY HH24.MI'
+        COALESCE(
+            TRY_TO_TIMESTAMP_NTZ(
+                ORDER_DATE_RAW,
+                'DD-MM-YYYY HH24.MI'
+            ),
+            TRY_TO_TIMESTAMP_NTZ(
+                ORDER_DATE_RAW,
+                'YYYY-MM-DD HH24:MI:SS'
+            )
         ) AS ORDER_TIMESTAMP,
 
         TRY_TO_NUMBER(
@@ -51,7 +62,7 @@ TRANSFORMED_DATA AS (
             2
         ) AS ORDER_AMOUNT,
 
-        TRIM(ORDER_STATUS) AS ORDER_STATUS,
+        UPPER(TRIM(ORDER_STATUS_RAW)) AS ORDER_STATUS,
 
         TRY_TO_NUMBER(
             ORDER_QUANTITY_RAW
@@ -65,9 +76,15 @@ TRANSFORMED_DATA AS (
 
         CASE
             WHEN ORDER_DATE_RAW IS NULL
-              OR TRY_TO_TIMESTAMP_NTZ(
-                    ORDER_DATE_RAW,
-                    'DD-MM-YYYY HH24.MI'
+              OR COALESCE(
+                    TRY_TO_TIMESTAMP_NTZ(
+                        ORDER_DATE_RAW,
+                        'DD-MM-YYYY HH24.MI'
+                    ),
+                    TRY_TO_TIMESTAMP_NTZ(
+                        ORDER_DATE_RAW,
+                        'YYYY-MM-DD HH24:MI:SS'
+                    )
                  ) IS NULL
             THEN 1
             ELSE 0
@@ -75,7 +92,11 @@ TRANSFORMED_DATA AS (
 
         CASE
             WHEN ORDER_AMOUNT_RAW IS NULL
-              OR TRY_TO_NUMBER(ORDER_AMOUNT_RAW, 18, 2) IS NULL
+              OR TRY_TO_NUMBER(
+                    ORDER_AMOUNT_RAW,
+                    18,
+                    2
+                 ) IS NULL
             THEN 1
             ELSE 0
         END AS IS_ORDER_AMOUNT_MISSING
@@ -105,6 +126,7 @@ DEDUPLICATED_DATA AS (
 
 SELECT
     ORDER_ID,
+    SOURCE_CUSTOMER_ID,
     CUSTOMER_ID,
     PRODUCT_ID,
 
