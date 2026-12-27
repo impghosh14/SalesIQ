@@ -1,4 +1,5 @@
 
+
 {{ config(
     materialized = 'table',
     tags = ['silver', 'orders', 'base']
@@ -7,26 +8,16 @@
 WITH SOURCE_DATA AS (
 
     SELECT
-        ORDER_ID AS ORDER_ID,
-
+        ORDER_ID,
         CUSTOMER_ID AS SOURCE_CUSTOMER_ID,
-
-        PRODUCT_ID AS PRODUCT_ID,
-
+        PRODUCT_ID,
         ORDER_DATE AS ORDER_DATE_RAW,
-
         ORDER_AMOUNT AS ORDER_AMOUNT_RAW,
-
-       ORDER_STATUS AS ORDER_STATUS_RAW,
-
+        ORDER_STATUS AS ORDER_STATUS_RAW,
         QUANTITY AS ORDER_QUANTITY_RAW,
-
-       PAYMENT_METHOD AS PAYMENT_METHOD,
-
-       PAYMENT_STATUS AS PAYMENT_STATUS,
-
+        PAYMENT_METHOD,
+        PAYMENT_STATUS,
         LOADED_AT,
-
         SOURCE_FILENAME
 
     FROM {{ ref('SALESIQ_BRONZE_ORDERS') }}
@@ -49,28 +40,13 @@ TRANSFORMED_DATA AS (
 
         PRODUCT_ID,
 
-        COALESCE(
-            TRY_TO_TIMESTAMP_NTZ(
-                ORDER_DATE_RAW,
-                'DD-MM-YYYY HH24.MI'
-            ),
-            TRY_TO_TIMESTAMP_NTZ(
-                ORDER_DATE_RAW,
-                'YYYY-MM-DD HH24:MI:SS'
-            )
-        ) AS ORDER_TIMESTAMP,
+        ORDER_DATE_RAW::TIMESTAMP_NTZ AS ORDER_TIMESTAMP,
 
-        TRY_TO_NUMBER(
-            ORDER_AMOUNT_RAW,
-            18,
-            2
-        ) AS ORDER_AMOUNT,
+        ORDER_AMOUNT_RAW::NUMBER(18,2) AS ORDER_AMOUNT,
 
         UPPER(TRIM(ORDER_STATUS_RAW)) AS ORDER_STATUS,
 
-        TRY_TO_NUMBER(
-            ORDER_QUANTITY_RAW
-        ) AS ORDER_QUANTITY,
+        ORDER_QUANTITY_RAW::NUMBER AS ORDER_QUANTITY,
 
         PAYMENT_METHOD,
         PAYMENT_STATUS,
@@ -79,29 +55,12 @@ TRANSFORMED_DATA AS (
         SOURCE_FILENAME,
 
         CASE
-            WHEN ORDER_DATE_RAW IS NULL
-              OR COALESCE(
-                    TRY_TO_TIMESTAMP_NTZ(
-                        ORDER_DATE_RAW,
-                        'DD-MM-YYYY HH24.MI'
-                    ),
-                    TRY_TO_TIMESTAMP_NTZ(
-                        ORDER_DATE_RAW,
-                        'YYYY-MM-DD HH24:MI:SS'
-                    )
-                 ) IS NULL
-            THEN 1
+            WHEN ORDER_DATE_RAW IS NULL THEN 1
             ELSE 0
         END AS IS_ORDER_DATE_MISSING,
 
         CASE
-            WHEN ORDER_AMOUNT_RAW IS NULL
-              OR TRY_TO_NUMBER(
-                    ORDER_AMOUNT_RAW,
-                    18,
-                    2
-                 ) IS NULL
-            THEN 1
+            WHEN ORDER_AMOUNT_RAW IS NULL THEN 1
             ELSE 0
         END AS IS_ORDER_AMOUNT_MISSING
 
