@@ -117,7 +117,6 @@ models:
         tests:
           - not_null
 
-    columns:
       - name: ORDER_ID
         tests:
           - not_null
