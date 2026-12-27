@@ -116,3 +116,66 @@ models:
       - name: ORDER_STATUS
         tests:
           - not_null
+
+
+  - name: SALESIQ_GOLD_EXECUTIVE_SALES
+    description: "Gold executive sales dataset for Tableau."
+
+    columns:
+      - name: ORDER_ID
+        tests:
+          - not_null
+          - unique
+
+      - name: CUSTOMER_ID
+        tests:
+          - not_null
+          - relationships:
+              to: ref('SALESIQ_DIM_CUSTOMERS')
+              field: CUSTOMER_ID
+
+      - name: PRODUCT_ID
+        tests:
+          - not_null
+          - relationships:
+              to: ref('SALESIQ_DIM_PRODUCTS')
+              field: PRODUCT_ID
+
+      - name: ORDER_STATUS
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - SHIPPED
+                - PROCESSING
+                - DELIVERED
+                - CANCELLED
+                - RETURNED
+                - ON HOLD
+
+      - name: ORDER_COUNT
+        tests:
+          - not_null
+          - accepted_values:
+              values: [1]
+
+      - name: IS_VALID_SALE
+        tests:
+          - not_null
+          - accepted_values:
+              values: [0, 1]
+
+      - name: IS_CANCELLED
+        tests:
+          - accepted_values:
+              values: [0, 1]
+
+      - name: IS_RETURNED
+        tests:
+          - accepted_values:
+              values: [0, 1]
+
+      - name: IS_COMPLETED
+        tests:
+          - accepted_values:
+              values: [0, 1]
