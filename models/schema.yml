@@ -87,7 +87,6 @@ models:
       - name: ORDER_ID
         tests: [not_null, unique]
  
- version: 2
 
 models:
   - name: SALESIQ_GOLD_EXECUTIVE_SALES
