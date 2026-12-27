@@ -23,7 +23,11 @@ WITH SOURCE_DATA AS (
 
         PAYLOAD:"Payment_Method"::VARCHAR AS PAYMENT_METHOD,
 
-        PAYLOAD:"Payment_Status"::VARCHAR AS PAYMENT_STATUS
+        PAYLOAD:"Payment_Status"::VARCHAR AS PAYMENT_STATUS,
+
+        LOADED_AT,
+        
+        SOURCE_FILENAME
 
     FROM {{ ref('SALESIQ_BRONZE_ORDERS') }}
 
