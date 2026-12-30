@@ -86,3 +86,33 @@ models:
     columns:
       - name: ORDER_ID
         tests: [not_null, unique]
+ 
+
+  - name: SALESIQ_GOLD_EXECUTIVE_SALES
+    description: "Gold executive sales dataset for Tableau dashboard."
+
+    columns:
+      - name: ORDER_ID
+        tests:
+          - not_null
+          - unique
+
+      - name: CUSTOMER_ID
+        tests:
+          - not_null
+
+      - name: PRODUCT_ID
+        tests:
+          - not_null
+
+      - name: ORDER_DATE
+        tests:
+          - not_null
+
+      - name: ORDER_AMOUNT
+        tests:
+          - not_null
+
+      - name: ORDER_STATUS
+        tests:
+          - not_null
